@@ -41,6 +41,7 @@ import {
   encodeTabs,
   mountedSet,
   moveTabs,
+  openSeedUrl,
   openingTabs,
   remember,
   selectTab,
@@ -101,6 +102,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [viewInfo, setViewInfo] = useState<Record<string, ViewInfo>>({});
   const [addressBox, setAddressBox] = useState<{ mode: AddressBoxMode; initialText: string } | null>(null);
+  const seedRef = useRef<Promise<unknown> | null>(null);
 
   const activity = ctx.viewActivity;
   const tabVisible =
@@ -145,12 +147,26 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           // Without saved history the suggestions start empty.
         }
         if (!live) return;
-        const initialState = openingTabs(start, decodeTabs(savedTabsRaw), savedLast);
+        let initialState = openingTabs(start, decodeTabs(savedTabsRaw), savedLast);
+        // A page that opened this browser with a URL seed (for example a Docs link) shows it.
+        if (seedRef.current === null) {
+          seedRef.current = Promise.resolve(ctx.sdk.workspaces?.takeSeed?.() ?? null).catch(() => null);
+        }
+        let history = decodeHistory(historyRaw);
+        const seed = await seedRef.current;
+        if (!live) return;
+        const seedUrl = seed && typeof seed === "object" && typeof (seed as { url?: unknown }).url === "string"
+          ? (seed as { url: string }).url
+          : null;
+        if (seedUrl && isWebAddress(seedUrl)) {
+          initialState = openSeedUrl(initialState, seedUrl);
+          history = remember(history, seedUrl, "", Date.now());
+        }
         tabsStateRef.current = initialState;
         startRef.current = start;
         setTabsState(initialState);
         setShown(new Set([initialState.activeId]));
-        setHistory(decodeHistory(historyRaw));
+        setHistory(history);
         setOpening({ state: "ready", start });
       } catch (error) {
         if (live) setOpening({ state: "error", message: messageOf(error) });

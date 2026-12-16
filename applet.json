@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "browser",
   "id": "@rightplace/browser",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.20",

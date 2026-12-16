@@ -11,6 +11,7 @@ import {
   encodeTabs,
   mountedSet,
   moveTabs,
+  openSeedUrl,
   openingTabs,
   remember,
   selectTab,
@@ -89,6 +90,26 @@ describe("opening tabs", () => {
       activeId: "missing",
     });
     expect(openingTabs("https://start.example/", decodeTabs(raw), null).activeId).toBe("first");
+  });
+});
+
+
+describe("opening a URL seed", () => {
+  it("fills an empty single tab, otherwise opens a new selected tab", () => {
+    const empty = state([tab("empty", null)]);
+    expect(openSeedUrl(empty, "https://example.com/docs")).toEqual({
+      tabs: [{ id: "empty", url: "https://example.com/docs", title: "" }],
+      activeId: "empty",
+    });
+    const filled = state([tab("a", "https://a.example/", "A")], "a");
+    const opened = openSeedUrl(filled, "https://b.example/");
+    expect(opened.tabs.map((entry) => entry.url)).toEqual(["https://a.example/", "https://b.example/"]);
+    expect(opened.activeId).toBe(opened.tabs[1].id);
+  });
+
+  it("ignores a seed that is not a web address", () => {
+    const empty = state([tab("empty", null)]);
+    expect(openSeedUrl(empty, "javascript:alert(1)")).toBe(empty);
   });
 });
 

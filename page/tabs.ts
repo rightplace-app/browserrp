@@ -99,6 +99,17 @@ export function openingTabs(
   };
 }
 
+/** Opens a URL handed to this browser when its tab opened: it fills an empty single
+ *  tab, otherwise it becomes a new tab. */
+export function openSeedUrl(state: BrowserTabsState, url: string): BrowserTabsState {
+  if (!isWebAddress(url)) return state;
+  if (state.tabs.length === 1 && state.tabs[0].url === null) {
+    const tab: BrowserTab = { ...state.tabs[0], url, title: "" };
+    return { tabs: [tab], activeId: tab.id };
+  }
+  return addTab(state, url);
+}
+
 export function addTab(state: BrowserTabsState, url: string | null, after: string = state.activeId): BrowserTabsState {
   if (state.tabs.length >= MAX_TABS) return state;
   const tab: BrowserTab = { id: newId(), url, title: "" };
