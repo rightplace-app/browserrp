@@ -85,6 +85,12 @@ export function openingAddress(start: string, saved: SavedAddress | null): strin
   return start || null;
 }
 
+/** An address for a one-line field: no scheme, no trailing slash, at most 200 characters. */
+export function displayAddress(url: string | null | undefined): string {
+  if (!url) return "";
+  return url.replace(/^https?:\/\//i, "").replace(/\/$/, "").slice(0, 200);
+}
+
 /** The host of an address, for a short label; empty when it has none. */
 export function hostOf(address: string): string {
   try {

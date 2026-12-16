@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Globe } from "lucide-react";
+import {
+  BrowserView,
+  Button,
+  type BrowserViewEventLike,
+  type BrowserViewHandle,
+  type BrowserViewSdkLike,
+} from "@rightplace/ui";
+import { hostOf, isWebAddress } from "./address.js";
+import type { BrowserTab } from "./tabs.js";
+
+export interface TabHandle {
+  navigate(url: string): void;
+  back(): void;
+  forward(): void;
+  reload(): void;
+  stop(): void;
+  focus(): void;
+  blur(): void;
+}
+
+export interface TabViewProps {
+  tab: BrowserTab;
+  visible: boolean;
+  sdk: BrowserViewSdkLike;
+  onTabEvent: (tabId: string, event: BrowserViewEventLike) => void;
+  register: (tabId: string, handle: TabHandle | null) => void;
+}
+
+interface Failure {
+  url: string;
+  description: string;
+}
+
+/**
+ * One website tab: its BrowserView and its notices. All mounted tabs stay alive; only the
+ * visible one is shown to the native view layer. State and notices are moved from the
+ * single-view BrowserPage unchanged.
+ */
+export default function TabView({ tab, visible, sdk, onTabEvent, register }: TabViewProps) {
+  const browserRef = useRef<BrowserViewHandle>(null);
+  const pendingFocusRef = useRef(false);
+  const [address, setAddress] = useState(tab.url ?? "");
+  // The address the view was opened at; changed only when a stopped view is opened again.
+  const [viewUrl, setViewUrl] = useState(tab.url ?? "");
+  const [loading, setLoading] = useState(false);
+  const [canGoBack, setCanGoBack] = useState(false);
+  const [canGoForward, setCanGoForward] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [stopped, setStopped] = useState(false);
+  const [viewKey, setViewKey] = useState(0);
+
+  const go = useCallback((target: string) => {
+    setFailure(null);
+    setAddress(target);
+    browserRef.current?.navigate(target);
+  }, []);
+
+  const handle = useMemo<TabHandle>(
+    () => ({
+      navigate: (target) => {
+        setFailure(null);
+        setAddress(target);
+        browserRef.current?.navigate(target);
+      },
+      back: () => browserRef.current?.back(),
+      forward: () => browserRef.current?.forward(),
+      reload: () => {
+        setFailure(null);
+        browserRef.current?.reload();
+      },
+      stop: () => browserRef.current?.stop(),
+      focus: () => {
+        pendingFocusRef.current = true;
+        browserRef.current?.focus();
+      },
+      blur: () => {
+        pendingFocusRef.current = false;
+        browserRef.current?.blur();
+      },
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    register(tab.id, handle);
+    return () => register(tab.id, null);
+  }, [handle, register, tab.id]);
+
+  const onEvent = useCallback(
+    (event: BrowserViewEventLike) => {
+      if (pendingFocusRef.current && (event.type === "address" || event.type === "loading")) {
+        pendingFocusRef.current = false;
+        browserRef.current?.focus();
+      }
+      switch (event.type) {
+        case "address":
+          setAddress(event.url);
+          break;
+        case "loading":
+          setLoading(event.loading);
+          setCanGoBack(event.canGoBack);
+          setCanGoForward(event.canGoForward);
+          if (event.loading) setFailure(null);
+          break;
+        case "failed":
+          setFailure({ url: event.url, description: event.description });
+          setLoading(false);
+          break;
+        case "closed":
+          setStopped(true);
+          setLoading(false);
+          break;
+        default:
+          break;
+      }
+      onTabEvent(tab.id, event);
+    },
+    [onTabEvent, tab.id],
+  );
+
+  const covered = failure !== null || refusal !== null || stopped;
+
+  return (
+    <div
+      className="comp-browser-applet__tab-view absolute inset-0"
+      data-tab-id={tab.id}
+      aria-busy={loading || undefined}
+      data-can-go-back={canGoBack ? "true" : "false"}
+      data-can-go-forward={canGoForward ? "true" : "false"}
+    >
+      <BrowserView
+        key={viewKey}
+        ref={browserRef}
+        sdk={sdk}
+        url={viewUrl}
+        // The site lies over this page: it steps aside for a notice.
+        visible={visible && !covered}
+        onEvent={onEvent}
+        onError={setRefusal}
+        className="absolute inset-0"
+      />
+      {visible && covered && (
+        <div className="comp-browser-applet__notice absolute inset-0 flex items-center justify-center bg-background p-6">
+          {refusal !== null ? (
+            <NoticeBody title="RightPlace did not show this website" detail={refusal} />
+          ) : stopped ? (
+            <NoticeBody
+              title="This page stopped"
+              detail="The website's process ended."
+              action="Open again"
+              onAction={() => {
+                setStopped(false);
+                setFailure(null);
+                // Open again where it stopped, not where the tab first opened.
+                if (isWebAddress(address)) setViewUrl(address);
+                setViewKey((key) => key + 1);
+              }}
+            />
+          ) : (
+            <NoticeBody
+              title="This site can't be reached"
+              detail={[hostOf(failure?.url ?? "") || failure?.url, failure?.description].filter(Boolean).join(": ")}
+              action="Try again"
+              onAction={() => {
+                const target = failure?.url && isWebAddress(failure.url) ? failure.url : address;
+                go(target);
+              }}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface NoticeBodyProps {
+  title: string;
+  detail?: string;
+  action?: string;
+  onAction?: () => void;
+}
+
+export function NoticeBody({ title, detail, action, onAction }: NoticeBodyProps) {
+  return (
+    <div className="comp-browser-applet__notice-body flex max-w-md flex-col items-center gap-2 text-center">
+      <Globe size={28} className="opacity-70" />
+      <div className="font-medium">{title}</div>
+      {detail ? <div className="break-words opacity-70">{detail}</div> : null}
+      {action ? (
+        <Button className="comp-browser-applet__notice-action mt-2" variant="outline" onClick={onAction}>
+          {action}
+        </Button>
+      ) : null}
+    </div>
+  );
+}

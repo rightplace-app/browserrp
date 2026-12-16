@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeSaved, encodeSaved, hostOf, isToolTab, isWebAddress, openingAddress, startAddress, toAddress } from "../page/address";
+import { decodeSaved, displayAddress, encodeSaved, hostOf, isToolTab, isWebAddress, openingAddress, startAddress, toAddress } from "../page/address";
 
 describe("what the user typed", () => {
   it("keeps a web address as it is", () => {
@@ -71,5 +71,14 @@ describe("where a browser opens", () => {
   it("names the host of an address", () => {
     expect(hostOf("https://example.com:8443/a")).toBe("example.com:8443");
     expect(hostOf("nothing")).toBe("");
+  });
+
+  it("shows an address without its scheme or trailing slash, cut to 200 characters", () => {
+    expect(displayAddress("https://example.com/")).toBe("example.com");
+    expect(displayAddress("http://example.com/a/")).toBe("example.com/a");
+    expect(displayAddress("https://example.com/a?b=1#c")).toBe("example.com/a?b=1#c");
+    expect(displayAddress(null)).toBe("");
+    expect(displayAddress(undefined)).toBe("");
+    expect(displayAddress("https://example.com/" + "a".repeat(300))).toHaveLength(200);
   });
 });

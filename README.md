@@ -26,15 +26,20 @@ In-app layout: `page/` holds the page (`index.tsx` exports `mount`), built by Ri
 
 | File | Holds |
 | --- | --- |
-| `page/BrowserPage.tsx` | The toolbar, the view and the notices |
+| `page/BrowserPage.tsx` | Tab ownership, saving, sidebar actions, keyboard and fallback toolbar |
+| `page/TabView.tsx` | One website tab's view and notices |
+| `page/AddressBox.tsx` | The centred address box and its suggestions |
+| `page/browser-host-sidebar.ts` | The pure sidebar model builder |
+| `page/tabs.ts` | Pure tab state, history and suggestions |
 | `page/address.ts` | What an address is, where a browser opens, what it remembers |
-| `tests/address.test.ts` | Tests of `address.ts` |
+| `tests/*.test.ts` | Tests of the pure modules |
 
 ## What it keeps
 
-The last address per Resource or tool tab, in the Applet's own state (`applet:state`), under the
-key `last-address`, with the start address it was saved under (none for a tool tab). Changing the Resource's address in its
-settings makes the browser open there again.
+Website tabs, the selected tab and each browser's history (200 addresses) per Resource or tool
+tab, in the Applet's own state (`applet:state`), under `tabs` and `history`. The old
+`last-address` value is read only when no tabs were saved. Changing the Resource's address in
+its settings makes the browser open there again with one tab.
 
 ## Not here yet
 

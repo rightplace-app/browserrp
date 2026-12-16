@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import { buildBrowserSidebarModel } from "../page/browser-host-sidebar";
+import { MAX_TABS, type BrowserTab } from "../page/tabs";
+
+const ALL_FEATURES = [
+  "iconImage",
+  "dot",
+  "highlights",
+  "itemActions",
+  "fields",
+  "fieldLauncher",
+  "favicon",
+  "listReorder",
+];
+
+function build(overrides: Partial<Parameters<typeof buildBrowserSidebarModel>[0]> = {}) {
+  const tabs: BrowserTab[] = [
+    { id: "a", url: "https://github.com/wiredwp/rightplace", title: "GitHub" },
+    { id: "b", url: null, title: "" },
+    { id: "c", url: "https://loading.example/page", title: "" },
+  ];
+  return buildBrowserSidebarModel({
+    features: ALL_FEATURES,
+    tabs,
+    activeId: "a",
+    active: {
+      url: "https://github.com/wiredwp/rightplace",
+      loading: false,
+      canGoBack: false,
+      canGoForward: true,
+    },
+    loadingIds: new Set(["c"]),
+    ...overrides,
+  });
+}
+
+describe("buildBrowserSidebarModel", () => {
+  it("returns null without the launcher field or item actions", () => {
+    expect(build({ features: ALL_FEATURES.filter((feature) => feature !== "fieldLauncher") })).toBeNull();
+    expect(build({ features: ALL_FEATURES.filter((feature) => feature !== "itemActions") })).toBeNull();
+  });
+
+  it("builds the address launcher and toolbar disabled states", () => {
+    const model = build();
+    expect(model).not.toBeNull();
+    const addressBlock = model!.body[0];
+    expect(addressBlock).toEqual({
+      type: "fields",
+      id: "address",
+      fields: [
+        {
+          id: "address",
+          launcher: true,
+          placeholder: "Search or type an address",
+          value: "github.com/wiredwp/rightplace",
+        },
+      ],
+    });
+    expect(model!.toolbar?.items).toEqual([
+      { type: "button", id: "back", icon: "ArrowLeft", label: "Back", disabled: true },
+      { type: "button", id: "forward", icon: "ArrowRight", label: "Forward", disabled: false },
+      { type: "button", id: "reload", icon: "RotateCw", label: "Reload", disabled: false },
+      { type: "separator" },
+      { type: "button", id: "newTab", icon: "Plus", label: "New tab", disabled: false },
+    ]);
+  });
+
+  it("shows stop while loading, reload disabled on an empty tab, and new tab disabled at 32", () => {
+    const loading = build({ active: { url: "https://a.example/", loading: true, canGoBack: true, canGoForward: false } });
+    expect(loading!.toolbar?.items?.[2]).toEqual({ type: "button", id: "stop", icon: "X", label: "Stop" });
+    expect(loading!.toolbar?.items?.[0]).toMatchObject({ id: "back", disabled: false });
+
+    const empty = build({
+      tabs: [{ id: "only", url: null, title: "" }],
+      activeId: "only",
+      active: { url: null, loading: false, canGoBack: false, canGoForward: false },
+      loadingIds: new Set(),
+    });
+    expect(empty!.toolbar?.items?.[2]).toMatchObject({ id: "reload", disabled: true });
+    expect(empty!.body[0]).toMatchObject({ fields: [{ value: "" }] });
+
+    const fullTabs = Array.from({ length: MAX_TABS }, (_, i) => ({
+      id: `t${i}`,
+      url: `https://${i}.example/`,
+      title: `Tab ${i}`,
+    }));
+    const full = build({ tabs: fullTabs, activeId: "t0", active: { url: fullTabs[0].url, loading: false, canGoBack: false, canGoForward: false }, loadingIds: new Set() });
+    expect(full!.toolbar?.items?.[full!.toolbar!.items!.length - 1]).toMatchObject({ id: "newTab", disabled: true });
+  });
+
+  it("labels tabs by title, then host, then New tab", () => {
+    const model = build();
+    const list = model!.body[1];
+    expect(list.type).toBe("list");
+    if (list.type !== "list") return;
+    expect(list.selected).toEqual(["a"]);
+    expect(list.items[0]).toMatchObject({
+      id: "a",
+      label: "GitHub",
+      description: "github.com",
+      icon: "Globe",
+      iconTone: "muted",
+      actions: [{ id: "close", icon: "X", label: "Close tab" }],
+    });
+    expect(list.items[1]).toMatchObject({ id: "b", label: "New tab", description: undefined });
+    expect(list.items[2]).toMatchObject({ id: "c", label: "loading.example", description: "loading.example", icon: "Loader" });
+  });
+
+  it("shows a favicon except while loading or empty, and leaves it out without the feature", () => {
+    const model = build();
+    const list = model!.body[1];
+    if (list.type !== "list") throw new Error("expected list");
+    expect(list.items[0].favicon).toBe("https://github.com/wiredwp/rightplace");
+    expect(list.items[1].favicon).toBeUndefined();
+    expect(list.items[2].favicon).toBeUndefined();
+
+    const noFavicon = build({ features: ALL_FEATURES.filter((feature) => feature !== "favicon") });
+    const noFaviconList = noFavicon!.body[1];
+    if (noFaviconList.type !== "list") throw new Error("expected list");
+    expect(noFaviconList.items.every((item) => !("favicon" in item))).toBe(true);
+  });
+
+  it("sets reorderable only when the host lists listReorder", () => {
+    const model = build();
+    const list = model!.body[1];
+    if (list.type !== "list") throw new Error("expected list");
+    expect(list.reorderable).toBe(true);
+
+    const noReorder = build({ features: ALL_FEATURES.filter((feature) => feature !== "listReorder") });
+    const noReorderList = noReorder!.body[1];
+    if (noReorderList.type !== "list") throw new Error("expected list");
+    expect("reorderable" in noReorderList).toBe(false);
+  });
+});
