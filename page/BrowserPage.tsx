@@ -117,13 +117,9 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         return;
       }
       try {
-        // A tool tab belongs to no Resource: it starts with an empty address field.
-        const start = isToolTab(resourceId) ? "" : startAddress(await ctx.sdk.resource?.getConfig(resourceId));
+        // A tool tab, or a Resource with no start address, starts with an empty address field.
+        const start = isToolTab(resourceId) ? "" : startAddress(await ctx.sdk.resource?.getConfig(resourceId)) ?? "";
         if (!live) return;
-        if (start === null) {
-          setOpening({ state: "no-address" });
-          return;
-        }
         let savedTabsRaw: string | null | undefined = null;
         let savedLast: SavedAddress | null = null;
         let historyRaw: string | null | undefined = null;

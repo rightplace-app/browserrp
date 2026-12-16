@@ -43,7 +43,7 @@ export function isToolTab(resourceId: string | null | undefined): boolean {
   return typeof resourceId === "string" && resourceId.startsWith("tool:");
 }
 
-/** The address a Resource starts at: its `url` setting. */
+/** The address a Resource starts at: its optional `url` setting (older Resources and seeds). */
 export function startAddress(config: unknown): string | null {
   const raw = typeof config === "string" ? safeParse(config) : config;
   if (!raw || typeof raw !== "object") return null;

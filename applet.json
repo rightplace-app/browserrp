@@ -50,14 +50,6 @@
         "type": "rp-name-env",
         "key": "_meta",
         "label": ""
-      },
-      {
-        "id": "url",
-        "type": "text",
-        "key": "url",
-        "label": "Address",
-        "placeholder": "example.com",
-        "required": true
       }
     ]
   },
