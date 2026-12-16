@@ -37,7 +37,8 @@ In-app layout: `page/` holds the page (`index.tsx` exports `mount`), built by Ri
 ## What it keeps
 
 Website tabs, the selected tab and each browser's history (200 addresses) per Resource or tool
-tab, in the Applet's own state (`applet:state`), under `tabs` and `history`. The old
+tab, in the Applet's own state (`applet:state`), under `tabs:<resourceId>` and
+`history:<resourceId>`. The old
 `last-address` value is read only when no tabs were saved. Changing the Resource's address in
 its settings makes the browser open there again with one tab.
 

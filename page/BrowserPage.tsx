@@ -52,6 +52,12 @@ import {
 
 injectBrowserStyles();
 
+/** Core's applet_state composite key has no resourceId dimension; include the Resource
+ *  (or tool tab) id in the key so two browsers do not share their tabs and history. */
+function scopedStateKey(resourceId: string, key: string): string {
+  return `${key}:${resourceId}`;
+}
+
 /** How long after the last change tabs and history are saved. */
 const SAVE_DELAY_MS = 600;
 const NO_SUBSCRIPTION = () => () => {};
@@ -120,7 +126,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         let savedLast: SavedAddress | null = null;
         let historyRaw: string | null | undefined = null;
         try {
-          savedTabsRaw = await ctx.sdk.appletState?.get({ resourceId, scopeKey: TABS_KEY });
+          savedTabsRaw = await ctx.sdk.appletState?.get({ resourceId, scopeKey: scopedStateKey(resourceId, TABS_KEY) });
         } catch {
           // Without saved tabs the browser opens at its start address.
         }
@@ -134,7 +140,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           }
         }
         try {
-          historyRaw = await ctx.sdk.appletState?.get({ resourceId, scopeKey: HISTORY_KEY });
+          historyRaw = await ctx.sdk.appletState?.get({ resourceId, scopeKey: scopedStateKey(resourceId, HISTORY_KEY) });
         } catch {
           // Without saved history the suggestions start empty.
         }
@@ -165,7 +171,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         pendingTabs.current = null;
       }
       void ctx.sdk.appletState
-        ?.set({ resourceId, scopeKey: TABS_KEY, valueJson: encodeTabs(value) })
+        ?.set({ resourceId, scopeKey: scopedStateKey(resourceId, TABS_KEY), valueJson: encodeTabs(value) })
         .catch(() => {});
     },
     [ctx, resourceId],
@@ -194,7 +200,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         pendingHistory.current = null;
       }
       void ctx.sdk.appletState
-        ?.set({ resourceId, scopeKey: HISTORY_KEY, valueJson: encodeHistory(value) })
+        ?.set({ resourceId, scopeKey: scopedStateKey(resourceId, HISTORY_KEY), valueJson: encodeHistory(value) })
         .catch(() => {});
     },
     [ctx, resourceId],
