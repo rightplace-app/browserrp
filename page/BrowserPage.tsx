@@ -630,10 +630,12 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const activeDisplay = displayAddress(activeTab?.url ?? null);
 
   return (
-    <div className="comp-browser-applet flex h-full w-full flex-col bg-background text-foreground">
+    // No background over the website's place: where Core cuts the website for a
+    // dialog, its still picture lies under this frame and must show through.
+    <div className="comp-browser-applet flex h-full w-full flex-col text-foreground">
       {!hostSidebar && (
         <div
-          className="comp-browser-applet__toolbar flex shrink-0 items-center gap-1 border-b border-border/30 px-2"
+          className="comp-browser-applet__toolbar flex shrink-0 items-center gap-1 border-b border-border/30 bg-background px-2"
           style={{ height: "var(--toolbar-height)" }}
         >
           <Button
