@@ -1,6 +1,6 @@
 {
   "appletId": "@rightplace/browser",
-  "current": "0.2.1",
+  "current": "0.3.0",
   "packageId": "rightplace.browser",
   "schema": 1,
   "versions": {
@@ -39,6 +39,18 @@
       "sha256": "0ad24ea6e701a1fcf34be37a44b699581ce3bed638d2b02543d9ba626111fc95",
       "signed": true,
       "size": 60785
+    },
+    "0.3.0": {
+      "commit": "2d1009d8620623d1fefc66e4aa353da98281dfac",
+      "file": "0.3.0/rightplace.browser-0.3.0.rpbundle.zip",
+      "kit": {
+        "digest": "88ef484feb23787313ec3c094f86d20a023800d27e02223a910599644ff541ab",
+        "version": "0.1.0"
+      },
+      "minHostVersion": "1.0.0-rc.20",
+      "sha256": "8cf1a6bf554349502fb64317f54bc0145e565b9ffef9e5f68eff2c7a944b51b7",
+      "signed": true,
+      "size": 60868
     }
   }
 }
