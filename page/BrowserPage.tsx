@@ -436,6 +436,21 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     [activeHandle, commitTabs, navigateActive, selectTabId],
   );
 
+  // Each tab's view id, so the sidebar's hover card can name the view whose picture the
+  // host shows. The page itself never sees the picture.
+  const [viewIds, setViewIds] = useState<Readonly<Record<string, string>>>({});
+  const onViewId = useCallback((tabId: string, viewId: string | null) => {
+    setViewIds((current) => {
+      if (viewId === null) {
+        if (!(tabId in current)) return current;
+        const next = { ...current };
+        delete next[tabId];
+        return next;
+      }
+      return current[tabId] === viewId ? current : { ...current, [tabId]: viewId };
+    });
+  }, []);
+
   const register = useCallback((tabId: string, handle: TabHandle | null) => {
     if (handle) handlesRef.current.set(tabId, handle);
     else handlesRef.current.delete(tabId);
@@ -508,8 +523,9 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         canGoForward: activeInfo.canGoForward,
       },
       loadingIds,
+      viewIds,
     });
-  }, [activeInfo, activeTab, features, opening.state, tabsState, viewInfo]);
+  }, [activeInfo, activeTab, features, opening.state, tabsState, viewInfo, viewIds]);
 
   const { hostSidebar } = useSidebarHost({
     ctx,
@@ -535,6 +551,9 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           return;
         case "itemAction":
           if (action.blockId === "tabs" && action.actionId === "close") closeTabId(action.id);
+          return;
+        case "listAdd":
+          if (action.blockId === "tabs") openAddressBox("new");
           return;
         case "openedInPane":
           // The tab now lives in its own browser in that pane; it leaves this one.
@@ -768,6 +787,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
               sdk={sdk}
               onTabEvent={onTabEvent}
               register={register}
+              onViewId={onViewId}
             />
           ))}
         {activeTab && activeTab.url === null && (

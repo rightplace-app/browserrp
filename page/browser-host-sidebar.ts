@@ -18,10 +18,12 @@ export interface BuildBrowserSidebarModelInput {
   active: BrowserActiveView;
   /** Tabs whose view last reported loading: true. */
   loadingIds: ReadonlySet<string>;
+  /** Each tab's browser view id, for the hover card picture the host draws. */
+  viewIds?: Readonly<Record<string, string>>;
 }
 
 export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): SidebarModel | null {
-  const { features, tabs, activeId, active, loadingIds } = input;
+  const { features, tabs, activeId, active, loadingIds, viewIds = {} } = input;
   if (!features.includes("fieldLauncher") || !features.includes("itemActions")) return null;
 
   // Back, forward and reload at the left edge; New tab at the right (as sidebar browsers do).
@@ -38,6 +40,7 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
 
   // One line per tab: its icon and title. The address is in the field above.
   const openInPane = features.includes("listOpenInPane");
+  const hoverCard = features.includes("itemHoverCard");
   const items: SidebarItem[] = tabs.map((tab) => {
     const host = hostOf(tab.url ?? "");
     const loading = loadingIds.has(tab.id);
@@ -50,10 +53,21 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
       actions: [{ id: "close", icon: "X", label: "Close tab" }],
       // Dragged onto a pane, the tab moves into a browser of its own there.
       ...(openInPane && tab.url !== null ? { openInPane: { seed: { url: tab.url } } } : {}),
+      // Resting on a tab shows its title, full address and its last picture beside the sidebar.
+      ...(hoverCard && tab.url !== null
+        ? {
+            hoverCard: {
+              title: tab.title || host || "New tab",
+              text: displayAddress(tab.url),
+              ...(viewIds[tab.id] ? { browserView: viewIds[tab.id] } : {}),
+            },
+          }
+        : {}),
     };
   });
 
   return {
+    ...(features.includes("densityComfortable") ? { density: "comfortable" as const } : {}),
     toolbar: { items: toolbarItems },
     body: [
       {
@@ -74,6 +88,10 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
         id: "tabs",
         selected: [activeId],
         ...(features.includes("listReorder") ? { reorderable: true } : {}),
+        // New tab also sits at the top of the list, where it needs no scrolling.
+        ...(features.includes("listAddRow") && tabs.length < MAX_TABS
+          ? { addRow: { id: "newTab", label: "New tab", icon: "Plus" } }
+          : {}),
         items,
       },
     ],

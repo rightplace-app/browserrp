@@ -149,4 +149,27 @@ describe("buildBrowserSidebarModel", () => {
     if (noReorderList.type !== "list") throw new Error("expected list");
     expect("reorderable" in noReorderList).toBe(false);
   });
+  it("uses the comfortable look, a New tab row and hover cards when the host draws them", () => {
+    const model = build({
+      features: [...ALL_FEATURES, "densityComfortable", "listAddRow", "itemHoverCard"],
+      viewIds: { a: "view-a" },
+    });
+    expect(model!.density).toBe("comfortable");
+    const list = model!.body[1];
+    if (list.type !== "list") throw new Error("expected list");
+    expect(list.addRow).toEqual({ id: "newTab", label: "New tab", icon: "Plus" });
+    expect(list.items[0].hoverCard).toEqual({
+      title: "GitHub",
+      text: "github.com/wiredwp/rightplace",
+      browserView: "view-a",
+    });
+    expect(list.items[1].hoverCard).toBeUndefined();
+    expect(list.items[2].hoverCard).toEqual({ title: "loading.example", text: "loading.example/page" });
+
+    const older = build();
+    expect(older!.density).toBeUndefined();
+    const olderList = older!.body[1];
+    if (olderList.type !== "list") throw new Error("expected list");
+    expect(olderList.addRow).toBeUndefined();
+  });
 });

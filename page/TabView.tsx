@@ -26,6 +26,9 @@ export interface TabViewProps {
   sdk: BrowserViewSdkLike;
   onTabEvent: (tabId: string, event: BrowserViewEventLike) => void;
   register: (tabId: string, handle: TabHandle | null) => void;
+  /** The host's id of this tab's view as it opens, and null as it closes (for the
+   *  sidebar's hover card picture, which the host draws). */
+  onViewId?: (tabId: string, viewId: string | null) => void;
 }
 
 interface Failure {
@@ -38,7 +41,23 @@ interface Failure {
  * visible one is shown to the native view layer. State and notices are moved from the
  * single-view BrowserPage unchanged.
  */
-export default function TabView({ tab, visible, sdk, onTabEvent, register }: TabViewProps) {
+export default function TabView({ tab, visible, sdk, onTabEvent, register, onViewId }: TabViewProps) {
+  const onViewIdRef = useRef(onViewId);
+  onViewIdRef.current = onViewId;
+  // The same SDK, telling the page which view id belongs to this tab.
+  const tabSdk = useMemo<BrowserViewSdkLike>(() => {
+    const wrapped = Object.create(sdk) as BrowserViewSdkLike;
+    wrapped.open = async (args) => {
+      const opened = await sdk.open(args);
+      onViewIdRef.current?.(tab.id, opened.viewId);
+      return opened;
+    };
+    wrapped.close = async (args) => {
+      onViewIdRef.current?.(tab.id, null);
+      return sdk.close(args);
+    };
+    return wrapped;
+  }, [sdk, tab.id]);
   const browserRef = useRef<BrowserViewHandle>(null);
   const pendingFocusRef = useRef(false);
   const [address, setAddress] = useState(tab.url ?? "");
@@ -134,7 +153,7 @@ export default function TabView({ tab, visible, sdk, onTabEvent, register }: Tab
       <BrowserView
         key={viewKey}
         ref={browserRef}
-        sdk={sdk}
+        sdk={tabSdk}
         url={viewUrl}
         // The site lies over this page: it steps aside for a notice.
         visible={visible && !covered}
