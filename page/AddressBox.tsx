@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Input, Modal } from "@rightplace/ui";
 import { hostOf, toAddress } from "./address.js";
 import { injectBrowserStyles } from "./browserStyles.js";
-import { suggest, type BrowserTab, type HistoryEntry } from "./tabs.js";
+import { suggest, type BrowserTab, type FoundVisit } from "./tabs.js";
 
 injectBrowserStyles();
 
@@ -16,21 +16,36 @@ export interface AddressBoxProps {
   mode: AddressBoxMode;
   initialText: string;
   tabs: BrowserTab[];
-  history: HistoryEntry[];
+  /** Visited addresses for a text, from RightPlace. */
+  findVisits: (text: string) => Promise<FoundVisit[]>;
   onClose: () => void;
   onChoose: (choice: AddressBoxChoice) => void;
 }
 
 /**
  * The centred address box: type an address or search, with suggestions from the open
- * tabs and this browser's history. Drawn by the page inside its own area with the host's
+ * tabs and the history RightPlace keeps. Drawn by the page inside its own area with the host's
  * Modal (portaled to body, so the native website is cut out under it).
  */
-export default function AddressBox({ mode, initialText, tabs, history, onClose, onChoose }: AddressBoxProps) {
+export default function AddressBox({ mode, initialText, tabs, findVisits, onClose, onChoose }: AddressBoxProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(initialText);
   const [highlight, setHighlight] = useState<number | null>(null);
-  const suggestions = useMemo(() => suggest(text, tabs, history), [text, tabs, history]);
+  // The visits found for a text belong to that text only.
+  const [found, setFound] = useState<{ text: string; visits: FoundVisit[] }>({ text: "", visits: [] });
+  useEffect(() => {
+    let live = true;
+    void findVisits(text).then((visits) => {
+      if (live) setFound({ text, visits });
+    });
+    return () => {
+      live = false;
+    };
+  }, [findVisits, text]);
+  const suggestions = useMemo(
+    () => suggest(text, tabs, found.text === text ? found.visits : []),
+    [text, tabs, found],
+  );
 
   useEffect(() => {
     setText(initialText);

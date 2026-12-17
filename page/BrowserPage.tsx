@@ -29,37 +29,34 @@ import { injectBrowserStyles } from "./browserStyles.js";
 import { buildBrowserSidebarModel } from "./browser-host-sidebar.js";
 import TabView, { NoticeBody, type TabHandle } from "./TabView.js";
 import {
-  HISTORY_KEY,
   LAST_ADDRESS_KEY,
   MAX_TABS,
+  OLD_HISTORY_KEY,
   TABS_KEY,
   addTab,
   closeTab,
-  decodeHistory,
   decodeTabs,
-  encodeHistory,
   encodeTabs,
   mountedSet,
   moveTabs,
   openSeedUrl,
   openingTabs,
-  remember,
   selectTab,
   type BrowserTab,
   type BrowserTabsState,
-  type HistoryEntry,
+  type FoundVisit,
   type SavedTabs,
 } from "./tabs.js";
 
 injectBrowserStyles();
 
 /** Core's applet_state composite key has no resourceId dimension; include the Resource
- *  (or tool tab) id in the key so two browsers do not share their tabs and history. */
+ *  (or tool tab) id in the key so two browsers do not share their tabs. */
 function scopedStateKey(resourceId: string, key: string): string {
   return `${key}:${resourceId}`;
 }
 
-/** How long after the last change tabs and history are saved. */
+/** How long after the last change the tabs are saved. */
 const SAVE_DELAY_MS = 600;
 const NO_SUBSCRIPTION = () => () => {};
 const ALWAYS_VISIBLE = () => "visible" as const;
@@ -83,6 +80,27 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Whether RightPlace keeps nothing of this Applet's browser session. An older
+ *  RightPlace does not say. */
+async function isPrivate(ctx: AppletCtx): Promise<boolean> {
+  try {
+    return (await ctx.sdk.browserView?.session?.())?.private === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Remove the history this Applet kept itself before 0.4.0. */
+async function forgetOldHistory(ctx: AppletCtx, resourceId: string): Promise<void> {
+  const key = { resourceId, scopeKey: scopedStateKey(resourceId, OLD_HISTORY_KEY) };
+  try {
+    const saved = await ctx.sdk.appletState?.get(key);
+    if (saved && saved !== "[]") await ctx.sdk.appletState?.set({ ...key, valueJson: "[]" });
+  } catch {
+    // Tried again the next time this browser opens.
+  }
+}
+
 /**
  * One browser: its website tabs live in the app's left sidebar; the page area shows
  * only the selected tab's website. Each tab is a view RightPlace places over this page
@@ -99,16 +117,17 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const [opening, setOpening] = useState<Opening>({ state: "loading" });
   const [tabsState, setTabsState] = useState<BrowserTabsState | null>(null);
   const [shown, setShown] = useState<Set<string>>(() => new Set());
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [viewInfo, setViewInfo] = useState<Record<string, ViewInfo>>({});
   const [addressBox, setAddressBox] = useState<{ mode: AddressBoxMode; initialText: string } | null>(null);
   const seedRef = useRef<Promise<unknown> | null>(null);
+  /** This page showed sites in private mode: nothing of it is saved. */
+  const privateRef = useRef(false);
 
   const activity = ctx.viewActivity;
   const tabVisible =
     useSyncExternalStore(activity?.subscribe ?? NO_SUBSCRIPTION, activity?.getSnapshot ?? ALWAYS_VISIBLE) === "visible";
 
-  // Where this browser opens: its start address, and the tabs and history it kept.
+  // Where this browser opens: its start address, and the tabs it kept.
   useEffect(() => {
     let live = true;
     (async () => {
@@ -122,7 +141,6 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         if (!live) return;
         let savedTabsRaw: string | null | undefined = null;
         let savedLast: SavedAddress | null = null;
-        let historyRaw: string | null | undefined = null;
         try {
           savedTabsRaw = await ctx.sdk.appletState?.get({ resourceId, scopeKey: scopedStateKey(resourceId, TABS_KEY) });
         } catch {
@@ -137,18 +155,14 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
             // Without the saved address the browser opens at its start address.
           }
         }
-        try {
-          historyRaw = await ctx.sdk.appletState?.get({ resourceId, scopeKey: scopedStateKey(resourceId, HISTORY_KEY) });
-        } catch {
-          // Without saved history the suggestions start empty.
-        }
+        void forgetOldHistory(ctx, resourceId);
+        privateRef.current ||= await isPrivate(ctx);
         if (!live) return;
         let initialState = openingTabs(start, decodeTabs(savedTabsRaw), savedLast);
         // A page that opened this browser with a URL seed (for example a Docs link) shows it.
         if (seedRef.current === null) {
           seedRef.current = Promise.resolve(ctx.sdk.workspaces?.takeSeed?.() ?? null).catch(() => null);
         }
-        let history = decodeHistory(historyRaw);
         const seed = await seedRef.current;
         if (!live) return;
         const seedUrl = seed && typeof seed === "object" && typeof (seed as { url?: unknown }).url === "string"
@@ -156,13 +170,11 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           : null;
         if (seedUrl && isWebAddress(seedUrl)) {
           initialState = openSeedUrl(initialState, seedUrl);
-          history = remember(history, seedUrl, "", Date.now());
         }
         tabsStateRef.current = initialState;
         startRef.current = start;
         setTabsState(initialState);
         setShown(new Set([initialState.activeId]));
-        setHistory(history);
         setOpening({ state: "ready", start });
       } catch (error) {
         if (live) setOpening({ state: "error", message: messageOf(error) });
@@ -182,9 +194,15 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         window.clearTimeout(pending.timer);
         pendingTabs.current = null;
       }
-      void ctx.sdk.appletState
-        ?.set({ resourceId, scopeKey: scopedStateKey(resourceId, TABS_KEY), valueJson: encodeTabs(value) })
-        .catch(() => {});
+      void (async () => {
+        // A page that showed sites in private mode saves nothing, also after the mode is
+        // turned off: some of its tabs were opened in it.
+        privateRef.current ||= await isPrivate(ctx);
+        if (privateRef.current) return;
+        await ctx.sdk.appletState?.set({
+          resourceId, scopeKey: scopedStateKey(resourceId, TABS_KEY), valueJson: encodeTabs(value),
+        });
+      })().catch(() => {});
     },
     [ctx, resourceId],
   );
@@ -202,36 +220,17 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   }, [tabsState, opening, flushTabs]);
   useEffect(() => flushTabs, [flushTabs]);
 
-  // History saves under its own timer.
-  const pendingHistory = useRef<{ timer: number; value: HistoryEntry[] } | null>(null);
-  const writeHistory = useCallback(
-    (value: HistoryEntry[]) => {
-      const pending = pendingHistory.current;
-      if (pending) {
-        window.clearTimeout(pending.timer);
-        pendingHistory.current = null;
+  const findVisits = useCallback(
+    async (text: string): Promise<FoundVisit[]> => {
+      try {
+        return (await sdk?.suggest?.({ text, limit: 13 })) ?? [];
+      } catch {
+        // An older RightPlace keeps no history for Applets: open tabs are still suggested.
+        return [];
       }
-      void ctx.sdk.appletState
-        ?.set({ resourceId, scopeKey: scopedStateKey(resourceId, HISTORY_KEY), valueJson: encodeHistory(value) })
-        .catch(() => {});
     },
-    [ctx, resourceId],
+    [sdk],
   );
-  const flushHistory = useCallback(() => {
-    const pending = pendingHistory.current;
-    if (pending) writeHistory(pending.value);
-  }, [writeHistory]);
-  useEffect(() => {
-    if (opening.state !== "ready") return;
-    if (pendingHistory.current) window.clearTimeout(pendingHistory.current.timer);
-    pendingHistory.current = { value: history, timer: window.setTimeout(flushHistory, SAVE_DELAY_MS) };
-  }, [history, opening, flushHistory]);
-  useEffect(() => flushHistory, [flushHistory]);
-
-  const rememberUrl = useCallback((url: string, title: string) => {
-    if (!isWebAddress(url)) return;
-    setHistory((prev) => remember(prev, url, title, Date.now()));
-  }, []);
 
   const commitTabs = useCallback((updater: (state: BrowserTabsState) => BrowserTabsState): BrowserTabsState | null => {
     const current = tabsStateRef.current;
@@ -305,11 +304,10 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           candidate.id === state.activeId ? { ...candidate, url: target } : candidate,
         ),
       }));
-      rememberUrl(target, tab.title);
       // The first address opens the view; later ones go through it.
       if (hadUrl) handlesRef.current.get(tab.id)?.navigate(target);
     },
-    [commitTabs, rememberUrl],
+    [commitTabs],
   );
 
   const handleKey = useCallback(
@@ -359,7 +357,6 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
               candidate.id === tabId ? { ...candidate, url: event.url } : candidate,
             ),
           }));
-          rememberUrl(event.url, tab.title);
           break;
         }
         case "title": {
@@ -372,7 +369,6 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
               candidate.id === tabId ? { ...candidate, title: event.title } : candidate,
             ),
           }));
-          if (tab.url) rememberUrl(tab.url, event.title);
           break;
         }
         case "loading":
@@ -392,9 +388,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           if (current.tabs.length >= MAX_TABS) {
             navigateActive(event.url);
           } else {
-            const before = current;
-            const next = commitTabs((state) => addTab(state, event.url));
-            if (next && next !== before) rememberUrl(event.url, "");
+            commitTabs((state) => addTab(state, event.url));
           }
           break;
         }
@@ -408,7 +402,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           break;
       }
     },
-    [commitTabs, handleKey, navigateActive, rememberUrl],
+    [commitTabs, handleKey, navigateActive],
   );
 
   const handleAddressChoice = useCallback(
@@ -430,7 +424,6 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         const before = current;
         const next = commitTabs((state) => addTab(state, choice.url));
         if (next && next !== before) {
-          rememberUrl(choice.url, "");
           const newId = next.activeId;
           window.setTimeout(() => handlesRef.current.get(newId)?.focus(), 0);
         }
@@ -440,7 +433,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       // The user is going to the site: so does the keyboard.
       window.setTimeout(() => activeHandle()?.focus(), 0);
     },
-    [activeHandle, commitTabs, navigateActive, rememberUrl, selectTabId],
+    [activeHandle, commitTabs, navigateActive, selectTabId],
   );
 
   const register = useCallback((tabId: string, handle: TabHandle | null) => {
@@ -582,9 +575,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
               label: "Duplicate tab",
               icon: Copy,
               onAction: () => {
-                const before = tabsStateRef.current;
-                const next = commitTabs((state) => addTab(state, tab.url));
-                if (before && next && next !== before && tab.url) rememberUrl(tab.url, tab.title);
+                commitTabs((state) => addTab(state, tab.url));
               },
             },
             { separator: true },
@@ -781,7 +772,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           mode={addressBox.mode}
           initialText={addressBox.initialText}
           tabs={tabs}
-          history={history}
+          findVisits={findVisits}
           onClose={() => setAddressBox(null)}
           onChoose={(choice) => handleAddressChoice(addressBox.mode, choice)}
         />

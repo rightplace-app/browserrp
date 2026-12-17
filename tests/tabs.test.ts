@@ -1,24 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { decodeSaved } from "../page/address";
 import {
-  HISTORY_LIMIT,
   MAX_TABS,
   addTab,
   closeTab,
-  decodeHistory,
   decodeTabs,
-  encodeHistory,
   encodeTabs,
   mountedSet,
   moveTabs,
   openSeedUrl,
   openingTabs,
-  remember,
   selectTab,
   suggest,
   type BrowserTab,
   type BrowserTabsState,
-  type HistoryEntry,
+  type FoundVisit,
 } from "../page/tabs";
 
 function tab(id: string, url: string | null, title = ""): BrowserTab {
@@ -184,71 +180,27 @@ describe("tabs", () => {
   });
 });
 
-describe("history and suggestions", () => {
-  it("remembers an address at the front without duplicates, up to 200 entries", () => {
-    let history: HistoryEntry[] = [];
-    history = remember(history, "https://a.example/", "A", 1);
-    history = remember(history, "https://b.example/", "B", 2);
-    expect(history.map((entry) => entry.url)).toEqual(["https://b.example/", "https://a.example/"]);
-    history = remember(history, "https://a.example/", "A again", 3);
-    expect(history).toEqual([
-      { url: "https://a.example/", title: "A again", at: 3 },
-      { url: "https://b.example/", title: "B", at: 2 },
-    ]);
-    for (let i = 0; i < 210; i++) history = remember(history, `https://site${i}.example/`, `Site ${i}`, 10 + i);
-    expect(history).toHaveLength(HISTORY_LIMIT);
-    expect(history[0].url).toBe("https://site209.example/");
-    expect(history[history.length - 1].url).toBe("https://site10.example/");
+describe("suggestions", () => {
+  const visit = (url: string, title = ""): FoundVisit => ({ url, title });
+
+  it("puts matching open tabs first and leaves out visits that are open", () => {
+    const tabs = [tab("t1", "https://alpha.example/", "Alpha"), tab("t2", "https://other.example/", "Other"), tab("t3", null)];
+    const results = suggest("ALPHA", tabs, [visit("https://alpha.example/"), visit("https://alphabet.example/", "Letters")]);
+    expect(results.map((entry) => entry.id)).toEqual(["tab:t1", "history:https://alphabet.example/"]);
   });
 
-  it("encodes and decodes history, dropping entries that are not web addresses", () => {
-    const history: HistoryEntry[] = [{ url: "https://a.example/", title: "A", at: 1 }];
-    expect(decodeHistory(encodeHistory(history))).toEqual(history);
-    expect(decodeHistory(JSON.stringify([{ url: "javascript:alert(1)", title: "Bad", at: 1 }, ...history]))).toEqual(history);
-    expect(decodeHistory("{")).toEqual([]);
-  });
-
-  it("suggests open tabs first and then history that is not already open", () => {
-    const tabs = [tab("a", "https://docs.example/guide", "Alpha Docs"), tab("empty", null)];
-    const history: HistoryEntry[] = [
-      { url: "https://other.example/", title: "Alpha Other", at: 30 },
-      { url: "https://docs.example/guide", title: "Alpha Docs", at: 20 },
-      { url: "https://old.example/", title: "Alpha Old", at: 10 },
-    ];
-    const results = suggest("ALPHA", tabs, history);
-    expect(results.map((entry) => `${entry.kind}:${entry.url}`)).toEqual([
-      "tab:https://docs.example/guide",
-      "history:https://other.example/",
-      "history:https://old.example/",
-    ]);
-    expect(results[0].tabId).toBe("a");
-  });
-
-  it("limits open tabs to five and history to eight", () => {
-    const tabs = Array.from({ length: 7 }, (_, i) => tab(`t${i}`, `https://match${i}.example/`, `Match ${i}`));
-    const history: HistoryEntry[] = Array.from({ length: 12 }, (_, i) => ({
-      url: `https://hist${i}.example/`,
-      title: `Match ${i}`,
-      at: 100 - i,
-    }));
-    const results = suggest("match", tabs, history);
+  it("keeps the order RightPlace found, five tabs and eight visits at most", () => {
+    const tabs = Array.from({ length: 7 }, (_, i) => tab(`t${i}`, `https://match${i}.example/`));
+    const visits = Array.from({ length: 12 }, (_, i) => visit(`https://hist${i}.example/`));
+    const results = suggest("match", tabs, visits);
     expect(results.filter((entry) => entry.kind === "tab")).toHaveLength(5);
-    expect(results.filter((entry) => entry.kind === "history")).toHaveLength(8);
-    expect(results.slice(0, 5).every((entry) => entry.kind === "tab")).toBe(true);
     expect(results.filter((entry) => entry.kind === "history").map((entry) => entry.url)).toEqual(
-      history.slice(0, 8).map((entry) => entry.url),
+      visits.slice(0, 8).map((entry) => entry.url),
     );
   });
 
-  it("shows the eight most recent history entries for an empty query", () => {
-    const history: HistoryEntry[] = Array.from({ length: 10 }, (_, i) => ({
-      url: `https://site${i}.example/`,
-      title: `Site ${i}`,
-      at: i,
-    }));
-    const results = suggest("", [], history);
-    expect(results).toHaveLength(8);
-    expect(results[0].url).toBe("https://site9.example/");
-    expect(results.every((entry) => entry.kind === "history")).toBe(true);
+  it("shows the visits alone for an empty text, and only web addresses", () => {
+    const results = suggest("", [tab("t1", "https://a.example/")], [visit("https://a.example/"), visit("javascript:alert(1)")]);
+    expect(results.map((entry) => entry.url)).toEqual(["https://a.example/"]);
   });
 });

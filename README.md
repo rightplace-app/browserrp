@@ -30,17 +30,20 @@ In-app layout: `page/` holds the page (`index.tsx` exports `mount`), built by Ri
 | `page/TabView.tsx` | One website tab's view and notices |
 | `page/AddressBox.tsx` | The centred address box and its suggestions |
 | `page/browser-host-sidebar.ts` | The pure sidebar model builder |
-| `page/tabs.ts` | Pure tab state, history and suggestions |
+| `page/tabs.ts` | Pure tab state and suggestions |
 | `page/address.ts` | What an address is, where a browser opens, what it remembers |
 | `tests/*.test.ts` | Tests of the pure modules |
 
 ## What it keeps
 
-Website tabs, the selected tab and each browser's history (200 addresses) per Resource or tool
-tab, in the Applet's own state (`applet:state`), under `tabs:<resourceId>` and
-`history:<resourceId>`. The old
-`last-address` value is read only when no tabs were saved. Changing the Resource's address in
-its settings makes the browser open there again with one tab.
+Website tabs and the selected tab per Resource or tool tab, in the Applet's own state (`applet:state`),
+under `tabs:<resourceId>`; nothing while RightPlace's browser session of this Applet is in private
+mode. The old `last-address` value is read only when no tabs were saved. Changing the Resource's
+address in its settings makes the browser open there again with one tab.
+
+The history is RightPlace's (Settings, Browser, Built-in Browser Sessions). The address box asks
+`ctx.sdk.browserView.suggest` for it. Versions before 0.4.0 kept a history of their own under
+`history:<resourceId>`; it is emptied when the browser opens.
 
 ## Not here yet
 

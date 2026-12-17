@@ -1,4 +1,4 @@
-// Browser tabs and history: pure state and rules. No React or SDK imports.
+// Browser tabs and address suggestions: pure state and rules. No React or SDK imports.
 import {
   isWebAddress,
   openingAddress,
@@ -7,10 +7,9 @@ import {
 
 /** At most this many website tabs, matching Core's per-page browser view limit. */
 export const MAX_TABS = 32;
-/** At most this many addresses remembered in history. */
-export const HISTORY_LIMIT = 200;
 export const TABS_KEY = "tabs";
-export const HISTORY_KEY = "history";
+/** Where versions before 0.4.0 kept their own history. RightPlace keeps it now. */
+export const OLD_HISTORY_KEY = "history";
 export const LAST_ADDRESS_KEY = "last-address";
 
 export interface BrowserTab {
@@ -31,11 +30,10 @@ export interface BrowserTabsState {
   activeId: string;
 }
 
-export interface HistoryEntry {
+/** An address RightPlace found in this browser's history. */
+export interface FoundVisit {
   url: string;
   title: string;
-  /** Date.now() when visited. */
-  at: number;
 }
 
 export interface BrowserSuggestion {
@@ -160,82 +158,26 @@ export function mountedSet(state: BrowserTabsState, shown: Set<string>): Set<str
   return new Set(state.tabs.filter((tab) => tab.url !== null && shownIds.has(tab.id)).map((tab) => tab.id));
 }
 
-export function remember(history: HistoryEntry[], url: string, title: string, now: number): HistoryEntry[] {
-  const rest = history.filter((entry) => entry.url !== url);
-  return [{ url, title, at: now }, ...rest].slice(0, HISTORY_LIMIT);
-}
-
-export function encodeHistory(history: HistoryEntry[]): string {
-  return JSON.stringify(history);
-}
-
-function isHistoryEntry(value: unknown): value is HistoryEntry {
-  if (!value || typeof value !== "object") return false;
-  const entry = value as Partial<HistoryEntry>;
-  return (
-    isWebAddress(entry.url) &&
-    typeof entry.title === "string" &&
-    typeof entry.at === "number" &&
-    Number.isFinite(entry.at)
-  );
-}
-
-export function decodeHistory(valueJson: string | null | undefined): HistoryEntry[] {
-  if (!valueJson) return [];
-  let value: unknown;
-  try {
-    value = JSON.parse(valueJson);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter(isHistoryEntry)
-    .map((entry) => ({ url: entry.url, title: entry.title, at: entry.at }))
-    .slice(0, HISTORY_LIMIT);
-}
-
-export function suggest(query: string, tabs: BrowserTab[], history: HistoryEntry[]): BrowserSuggestion[] {
-  const recent = [...history].sort((a, b) => b.at - a.at);
+/** Rows of the address box: matching open tabs, then `visits`, as RightPlace found and
+ *  ordered them for the same text. */
+export function suggest(query: string, tabs: BrowserTab[], visits: FoundVisit[]): BrowserSuggestion[] {
   const needle = query.trim().toLowerCase();
-  if (!needle) {
-    return recent.slice(0, 8).map((entry) => ({
-      kind: "history",
-      id: entry.url,
-      url: entry.url,
-      title: entry.title,
-    }));
-  }
-  const matches = (url: string, title: string) =>
-    url.toLowerCase().includes(needle) || title.toLowerCase().includes(needle);
-
   const openUrls = new Set<string>();
   const openTabs: BrowserSuggestion[] = [];
-  for (const tab of tabs) {
-    if (tab.url === null) continue;
-    openUrls.add(tab.url);
-    if (!matches(tab.url, tab.title)) continue;
-    if (openTabs.length >= 5) continue;
-    openTabs.push({
-      kind: "tab",
-      id: `tab:${tab.id}`,
-      tabId: tab.id,
-      url: tab.url,
-      title: tab.title,
-    });
+  if (needle) {
+    for (const tab of tabs) {
+      if (tab.url === null) continue;
+      openUrls.add(tab.url);
+      if (!tab.url.toLowerCase().includes(needle) && !tab.title.toLowerCase().includes(needle)) continue;
+      if (openTabs.length >= 5) continue;
+      openTabs.push({ kind: "tab", id: `tab:${tab.id}`, tabId: tab.id, url: tab.url, title: tab.title });
+    }
   }
-
-  const historyRows: BrowserSuggestion[] = [];
-  for (const entry of recent) {
-    if (openUrls.has(entry.url)) continue;
-    if (!matches(entry.url, entry.title)) continue;
-    if (historyRows.length >= 8) break;
-    historyRows.push({
-      kind: "history",
-      id: `history:${entry.url}`,
-      url: entry.url,
-      title: entry.title,
-    });
-  }
-  return [...openTabs, ...historyRows];
+  const history = visits
+    .filter((visit) => isWebAddress(visit.url) && !openUrls.has(visit.url))
+    .slice(0, 8)
+    .map((visit): BrowserSuggestion => ({
+      kind: "history", id: `history:${visit.url}`, url: visit.url, title: visit.title,
+    }));
+  return [...openTabs, ...history];
 }
