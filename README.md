@@ -38,7 +38,7 @@ In-app layout: `page/` holds the page (`index.tsx` exports `mount`), built by Ri
 
 Website tabs and the selected tab per Resource or tool tab, in the Applet's own state (`applet:state`),
 under `tabs:<resourceId>`; nothing while RightPlace's browser session of this Applet is in private
-mode. The old `last-address` value is read only when no tabs were saved. Changing the Resource's
+mode. Its RightPlace tab is then named "Private browsing", because that name is saved too. The old `last-address` value is read only when no tabs were saved. Changing the Resource's
 address in its settings makes the browser open there again with one tab.
 
 The history is RightPlace's (Settings, Browser, Built-in Browser Sessions). The address box asks

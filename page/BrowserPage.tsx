@@ -80,6 +80,9 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The name of the RightPlace tab while its pages keep nothing. */
+const PRIVATE_TAB_TITLE = "Private browsing";
+
 /** Whether RightPlace keeps nothing of this Applet's browser session. An older
  *  RightPlace does not say. */
 async function isPrivate(ctx: AppletCtx): Promise<boolean> {
@@ -501,7 +504,15 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const activeTitle = activeTab ? activeTab.title || hostOf(activeTab.url ?? "") : "";
   useEffect(() => {
     if (!activeTitle) return;
-    void ctx.sdk.workspaces?.updateTab?.({ title: activeTitle })?.catch(() => {});
+    let live = true;
+    void (async () => {
+      // RightPlace saves a tab's name with the Workspace, so a private page must not name it.
+      privateRef.current ||= await isPrivate(ctx);
+      if (live) await ctx.sdk.workspaces?.updateTab?.({ title: privateRef.current ? PRIVATE_TAB_TITLE : activeTitle });
+    })().catch(() => {});
+    return () => {
+      live = false;
+    };
   }, [activeTitle, ctx]);
 
   // The host sidebar model is built from the page's own state and memoised on its input.
