@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight, Copy, ExternalLink, Globe, List, Plus, RotateCw, Search, X } from "lucide-react";
+import { AppWindow, ArrowLeft, ArrowRight, Copy, ExternalLink, Globe, List, Plus, RotateCw, Search, X } from "lucide-react";
 import {
   Button,
   DropdownMenu,
@@ -27,6 +27,9 @@ import {
 import AddressBox, { type AddressBoxChoice, type AddressBoxMode } from "./AddressBox.js";
 import { injectBrowserStyles } from "./browserStyles.js";
 import { buildBrowserSidebarModel } from "./browser-host-sidebar.js";
+
+/** This Applet (index.tsx exports the same id; importing it here would be circular). */
+const BROWSER_APPLET_ID = "@rightplace/browser";
 import TabView, { NoticeBody, type TabHandle } from "./TabView.js";
 import {
   LAST_ADDRESS_KEY,
@@ -567,8 +570,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           if (action.blockId === "tabs") openAddressBox("new");
           return;
         case "openedInPane":
-          // The tab now lives in its own browser in that pane; it leaves this one.
-          if (action.blockId === "tabs") closeTabId(action.id);
+          // The page was opened again in that pane; this tab stays where it is.
           return;
         case "reorder":
           if (action.blockId === "tabs") {
@@ -599,7 +601,19 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
             host.presentMenu(action.token, []);
             return;
           }
+          const openTool = ctx.sdk.workspaces?.openAppletTool;
           const items: SidebarHostMenuItem[] = [
+            ...(tab.url !== null && isWebAddress(tab.url) && openTool
+              ? [
+                  {
+                    label: "Open in new tab",
+                    icon: AppWindow,
+                    onAction: () => {
+                      void openTool({ appletId: BROWSER_APPLET_ID, seed: { url: tab.url } }).catch(() => {});
+                    },
+                  },
+                ]
+              : []),
             ...(tab.url !== null && isWebAddress(tab.url)
               ? [
                   {

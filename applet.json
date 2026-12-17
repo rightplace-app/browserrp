@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "browser",
   "id": "@rightplace/browser",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.20",
@@ -32,7 +32,8 @@
     "browser:control",
     "applet:state",
     "resources:read",
-    "external:open"
+    "external:open",
+    "places:write"
   ],
   "categories": [],
   "methods": [],
