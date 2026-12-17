@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight, Copy, Globe, List, Plus, RotateCw, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, ExternalLink, Globe, List, Plus, RotateCw, Search, X } from "lucide-react";
 import {
   Button,
   DropdownMenu,
@@ -536,6 +536,10 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         case "itemAction":
           if (action.blockId === "tabs" && action.actionId === "close") closeTabId(action.id);
           return;
+        case "openedInPane":
+          // The tab now lives in its own browser in that pane; it leaves this one.
+          if (action.blockId === "tabs") closeTabId(action.id);
+          return;
         case "reorder":
           if (action.blockId === "tabs") {
             const before = tabsStateRef.current;
@@ -566,6 +570,18 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
             return;
           }
           const items: SidebarHostMenuItem[] = [
+            ...(tab.url !== null && isWebAddress(tab.url)
+              ? [
+                  {
+                    label: "Open in default browser",
+                    icon: ExternalLink,
+                    onAction: () => {
+                      void ctx.sdk.openExternal?.(tab.url!).catch(() => {});
+                    },
+                  },
+                  { separator: true },
+                ]
+              : []),
             {
               label: "Reload",
               icon: RotateCw,

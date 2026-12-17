@@ -52,17 +52,35 @@ describe("buildBrowserSidebarModel", () => {
           id: "address",
           launcher: true,
           placeholder: "Search or type an address",
-          value: "github.com/wiredwp/rightplace",
+          value: "github.com",
         },
       ],
     });
     expect(model!.toolbar?.items).toEqual([
-      { type: "button", id: "back", icon: "ArrowLeft", label: "Back", disabled: true },
-      { type: "button", id: "forward", icon: "ArrowRight", label: "Forward", disabled: false },
+      { type: "button", id: "back", icon: "ChevronLeft", label: "Back", disabled: true },
+      { type: "button", id: "forward", icon: "ChevronRight", label: "Forward", disabled: false },
       { type: "button", id: "reload", icon: "RotateCw", label: "Reload", disabled: false },
       { type: "separator" },
       { type: "button", id: "newTab", icon: "Plus", label: "New tab", disabled: false },
     ]);
+  });
+
+  it("puts New tab at the right edge with a spacer when the host draws spacers", () => {
+    const model = build({ features: [...ALL_FEATURES, "toolbarSpacer"] });
+    expect(model!.toolbar?.items?.[3]).toEqual({ type: "spacer" });
+    expect(model!.toolbar?.items?.[4]).toMatchObject({ id: "newTab" });
+  });
+
+  it("lets a tab with an address open in a pane when the host offers it", () => {
+    const model = build({ features: [...ALL_FEATURES, "listOpenInPane"] });
+    const list = model!.body[1];
+    if (list.type !== "list") throw new Error("expected list");
+    expect(list.items[0].openInPane).toEqual({ seed: { url: "https://github.com/wiredwp/rightplace" } });
+    expect(list.items[1].openInPane).toBeUndefined();
+    const older = build();
+    const olderList = older!.body[1];
+    if (olderList.type !== "list") throw new Error("expected list");
+    expect(olderList.items.every((item) => !("openInPane" in item))).toBe(true);
   });
 
   it("shows stop while loading, reload disabled on an empty tab, and new tab disabled at 32", () => {
@@ -97,13 +115,13 @@ describe("buildBrowserSidebarModel", () => {
     expect(list.items[0]).toMatchObject({
       id: "a",
       label: "GitHub",
-      description: "github.com",
       icon: "Globe",
       iconTone: "muted",
       actions: [{ id: "close", icon: "X", label: "Close tab" }],
     });
-    expect(list.items[1]).toMatchObject({ id: "b", label: "New tab", description: undefined });
-    expect(list.items[2]).toMatchObject({ id: "c", label: "loading.example", description: "loading.example", icon: "Loader" });
+    expect(list.items[1]).toMatchObject({ id: "b", label: "New tab" });
+    expect(list.items[2]).toMatchObject({ id: "c", label: "loading.example", icon: "Loader" });
+    expect(list.items.every((item) => item.description === undefined)).toBe(true);
   });
 
   it("shows a favicon except while loading or empty, and leaves it out without the feature", () => {

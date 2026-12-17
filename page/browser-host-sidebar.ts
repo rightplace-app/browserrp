@@ -24,27 +24,32 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
   const { features, tabs, activeId, active, loadingIds } = input;
   if (!features.includes("fieldLauncher") || !features.includes("itemActions")) return null;
 
+  // Back, forward and reload at the left edge; New tab at the right (as sidebar browsers do).
+  // A host without spacers keeps them in one group with a separator.
   const toolbarItems: SidebarToolbarItem[] = [
-    { type: "button", id: "back", icon: "ArrowLeft", label: "Back", disabled: !active.canGoBack },
-    { type: "button", id: "forward", icon: "ArrowRight", label: "Forward", disabled: !active.canGoForward },
+    { type: "button", id: "back", icon: "ChevronLeft", label: "Back", disabled: !active.canGoBack },
+    { type: "button", id: "forward", icon: "ChevronRight", label: "Forward", disabled: !active.canGoForward },
     active.loading
       ? { type: "button", id: "stop", icon: "X", label: "Stop" }
       : { type: "button", id: "reload", icon: "RotateCw", label: "Reload", disabled: active.url === null },
-    { type: "separator" },
+    features.includes("toolbarSpacer") ? { type: "spacer" } : { type: "separator" },
     { type: "button", id: "newTab", icon: "Plus", label: "New tab", disabled: tabs.length >= MAX_TABS },
   ];
 
+  // One line per tab: its icon and title. The address is in the field above.
+  const openInPane = features.includes("listOpenInPane");
   const items: SidebarItem[] = tabs.map((tab) => {
     const host = hostOf(tab.url ?? "");
     const loading = loadingIds.has(tab.id);
     return {
       id: tab.id,
       label: tab.title || host || "New tab",
-      description: host || undefined,
       icon: loading ? "Loader" : "Globe",
       ...(features.includes("favicon") && tab.url !== null && !loading ? { favicon: tab.url } : {}),
       iconTone: "muted",
       actions: [{ id: "close", icon: "X", label: "Close tab" }],
+      // Dragged onto a pane, the tab moves into a browser of its own there.
+      ...(openInPane && tab.url !== null ? { openInPane: { seed: { url: tab.url } } } : {}),
     };
   });
 
@@ -59,7 +64,8 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
             id: "address",
             launcher: true,
             placeholder: "Search or type an address",
-            value: displayAddress(active.url),
+            // The site only, as sidebar browsers show it; the full address opens on click.
+            value: hostOf(active.url ?? "") || displayAddress(active.url),
           },
         ],
       },
