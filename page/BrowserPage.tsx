@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AppWindow, ArrowLeft, ArrowRight, Copy, ExternalLink, Globe, List, Plus, RotateCw, Search, X } from "lucide-react";
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  type BrowserViewEventLike,
-} from "@rightplace/ui";
+import { AppWindow, Copy, ExternalLink, Plus, RotateCw, Search, X } from "lucide-react";
+import { Button, type BrowserViewEventLike } from "@rightplace/ui";
 import {
   useSidebarHost,
   type AppletCtx,
@@ -16,7 +8,6 @@ import {
 } from "@rightplace/applet-sdk/v2";
 import {
   decodeSaved,
-  displayAddress,
   hostOf,
   isToolTab,
   isWebAddress,
@@ -633,7 +624,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     });
   }, [activeInfo, activeTab, features, opening.state, shown, tabsState, viewInfo, viewIds]);
 
-  const { hostSidebar } = useSidebarHost({
+  useSidebarHost({
     ctx,
     model: sidebarModel,
     onAction: (action, host) => {
@@ -779,129 +770,11 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   for (const id of previewing) {
     if (tabsState?.tabs.some((tab) => tab.id === id && tab.url !== null)) mounted.add(id);
   }
-  const activeDisplay = displayAddress(activeTab?.url ?? null);
 
   return (
     // No background over the website's place: where Core cuts the website for a
     // dialog, its still picture lies under this frame and must show through.
     <div className="comp-browser-applet flex h-full w-full flex-col text-foreground">
-      {!hostSidebar && (
-        <div
-          className="comp-browser-applet__toolbar flex shrink-0 items-center gap-1 border-b border-border/30 bg-background px-2"
-          style={{ height: "var(--toolbar-height)" }}
-        >
-          <Button
-            className="comp-browser-applet__back"
-            variant="ghost"
-            size="icon"
-            aria-label="Back"
-            title="Back"
-            disabled={!activeInfo.canGoBack}
-            onClick={() => activeHandle()?.back()}
-          >
-            <ArrowLeft />
-          </Button>
-          <Button
-            className="comp-browser-applet__forward"
-            variant="ghost"
-            size="icon"
-            aria-label="Forward"
-            title="Forward"
-            disabled={!activeInfo.canGoForward}
-            onClick={() => activeHandle()?.forward()}
-          >
-            <ArrowRight />
-          </Button>
-          {activeInfo.loading ? (
-            <Button
-              className="comp-browser-applet__stop"
-              variant="ghost"
-              size="icon"
-              aria-label="Stop"
-              title="Stop"
-              onClick={() => activeHandle()?.stop()}
-            >
-              <X />
-            </Button>
-          ) : (
-            <Button
-              className="comp-browser-applet__reload"
-              variant="ghost"
-              size="icon"
-              aria-label="Reload"
-              title="Reload"
-              disabled={!activeTab?.url}
-              onClick={() => activeHandle()?.reload()}
-            >
-              <RotateCw />
-            </Button>
-          )}
-          <Button
-            className="comp-browser-applet__address-button flex h-9 min-w-0 flex-1 items-center justify-start gap-2 rounded-lg border border-foreground/15 bg-input/10 px-3 text-left font-normal shadow-xs"
-            variant="ghost"
-            aria-label="Address"
-            title={activeDisplay || undefined}
-            onClick={() => openAddressBox("current")}
-          >
-            <Search size={14} className="shrink-0 opacity-70" />
-            {activeTab?.url ? (
-              <span className="comp-browser-applet__address-text min-w-0 flex-1 truncate">{activeDisplay}</span>
-            ) : (
-              <span className="comp-browser-applet__address-placeholder min-w-0 flex-1 truncate opacity-70">
-                Search or type an address
-              </span>
-            )}
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                className="comp-browser-applet__tabs-button"
-                variant="ghost"
-                size="sm"
-                aria-label="Tabs"
-                title="Tabs"
-              >
-                <List />
-                <span className="comp-browser-applet__tabs-button-label">Tabs</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="comp-browser-applet__tabs-menu">
-              {tabs.map((tab) => {
-                const host = hostOf(tab.url ?? "");
-                const label = tab.title || host || "New tab";
-                return (
-                  <DropdownMenuItem
-                    key={tab.id}
-                    className="comp-browser-applet__tabs-menu-item"
-                    onSelect={() => selectTabId(tab.id)}
-                  >
-                    {label}
-                  </DropdownMenuItem>
-                );
-              })}
-              <DropdownMenuSeparator className="comp-browser-applet__tabs-menu-separator" />
-              <DropdownMenuItem
-                className="comp-browser-applet__tabs-menu-item"
-                onSelect={() => openAddressBox("new")}
-                disabled={tabs.length >= MAX_TABS}
-              >
-                <Plus />
-                New tab
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="comp-browser-applet__tabs-menu-item"
-                onSelect={() => {
-                  const current = tabsStateRef.current;
-                  if (current) closeTabId(current.activeId);
-                }}
-              >
-                <X />
-                Close tab
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      )}
       <div className="comp-browser-applet__page relative min-h-0 flex-1">
         {tabs
           .filter((tab) => mounted.has(tab.id))

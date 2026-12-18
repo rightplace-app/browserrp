@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "browser",
   "id": "@rightplace/browser",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.20",
@@ -17,7 +17,6 @@
   "category": "Core",
   "description": "A web browser inside a project. Its website tabs live in the left sidebar with an address box in the page and come back when you return.",
   "agent_instruction": "Shows websites inside RightPlace for the user. It has no methods: an agent cannot read or drive the page through this Applet.",
-  "maturity": "alpha",
   "published": true,
   "availableAsUtil": {
     "pathSegment": "web",
