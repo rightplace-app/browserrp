@@ -63,6 +63,10 @@ function scopedStateKey(resourceId: string, key: string): string {
   return `${key}:${resourceId}`;
 }
 
+/** How long a tab opened only for its picture stays open, and how many at once. */
+const PREVIEW_OPEN_MS = 20_000;
+const MAX_PREVIEWING = 3;
+
 /** How long after the last change the tabs are saved. */
 const SAVE_DELAY_MS = 600;
 const NO_SUBSCRIPTION = () => () => {};
@@ -129,6 +133,9 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const [shown, setShown] = useState<Set<string>>(() => new Set());
   const shownRef = useRef(shown);
   shownRef.current = shown;
+  /** Tabs opened unseen for a while, so the host can take a picture for the sidebar's
+   *  card of a tab never opened. They are not counted as opened. */
+  const [previewing, setPreviewing] = useState<ReadonlySet<string>>(() => new Set());
   const [viewInfo, setViewInfo] = useState<Record<string, ViewInfo>>({});
   const [addressBox, setAddressBox] = useState<{ mode: AddressBoxMode; initialText: string } | null>(null);
   const seedRef = useRef<Promise<unknown> | null>(null);
@@ -314,6 +321,34 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     if (opening.state !== "ready" || !tabsState || lastSharedRef.current === null) return;
     if (JSON.stringify(shareTabs(tabsState.tabs)) !== lastSharedRef.current) sendTabs(tabsState.tabs);
   }, [opening.state, sendTabs, tabsState]);
+
+  const previewTimers = useRef(new Map<string, number>());
+  const previewTab = useCallback((id: string) => {
+    const current = tabsStateRef.current;
+    const tab = current?.tabs.find((candidate) => candidate.id === id);
+    if (!current || !tab || tab.url === null) return;
+    if (mountedSet(current, shownRef.current).has(id) || previewTimers.current.has(id)) return;
+    if (previewTimers.current.size >= MAX_PREVIEWING) return;
+    setPreviewing((prev) => new Set(prev).add(id));
+    previewTimers.current.set(
+      id,
+      window.setTimeout(() => {
+        previewTimers.current.delete(id);
+        setPreviewing((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      }, PREVIEW_OPEN_MS),
+    );
+  }, []);
+  useEffect(() => {
+    const timers = previewTimers.current;
+    return () => {
+      for (const timer of timers.values()) window.clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
 
   const openAddressBox = useCallback((mode: AddressBoxMode) => {
     const current = tabsStateRef.current;
@@ -602,6 +637,12 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     ctx,
     model: sidebarModel,
     onAction: (action, host) => {
+      // The host has no picture of a tab for its card: open the tab unseen for a while.
+      const asked = action as { type: string; blockId?: unknown; id?: unknown };
+      if (asked.type === "hoverCardPicture") {
+        if (asked.blockId === "tabs" && typeof asked.id === "string") previewTab(asked.id);
+        return;
+      }
       switch (action.type) {
         case "toolbar": {
           const current = tabsStateRef.current;
@@ -735,6 +776,9 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   }
 
   const mounted = tabsState ? mountedSet(tabsState, shown) : new Set<string>();
+  for (const id of previewing) {
+    if (tabsState?.tabs.some((tab) => tab.id === id && tab.url !== null)) mounted.add(id);
+  }
   const activeDisplay = displayAddress(activeTab?.url ?? null);
 
   return (

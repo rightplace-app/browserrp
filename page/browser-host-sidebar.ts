@@ -24,6 +24,16 @@ export interface BuildBrowserSidebarModelInput {
   openedIds?: ReadonlySet<string>;
 }
 
+type HoverCard = NonNullable<SidebarItem["hoverCard"]>;
+
+/** The card with `pictureKey` (sidebar feature "itemHoverCardPicture"): the host keeps
+ *  the tab's picture under it until no row names it. */
+function withPictureKey(card: HoverCard, pictureKey: string | null): HoverCard {
+  if (pictureKey === null) return card;
+  const keyed = { ...card, pictureKey };
+  return keyed;
+}
+
 export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): SidebarModel | null {
   const { features, tabs, activeId, active, loadingIds, viewIds = {}, openedIds } = input;
   if (!features.includes("fieldLauncher") || !features.includes("itemActions")) return null;
@@ -45,6 +55,9 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
   // A host that can open this same browser in the pane shows the whole list there.
   const openPageInPane = openInPane && features.includes("listOpenInPanePage");
   const hoverCard = features.includes("itemHoverCard");
+  // The host keeps each tab's last picture until the tab closes, and asks for one of a
+  // tab that has none.
+  const keepPicture = hoverCard && features.includes("itemHoverCardPicture");
   const items: SidebarItem[] = tabs.map((tab) => {
     const host = hostOf(tab.url ?? "");
     const loading = loadingIds.has(tab.id);
@@ -69,11 +82,14 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
       // Resting on a tab shows its title, full address and its last picture beside the sidebar.
       ...(hoverCard && tab.url !== null
         ? {
-            hoverCard: {
-              title: tab.title || host || "New tab",
-              text: displayAddress(tab.url),
-              ...(viewIds[tab.id] ? { browserView: viewIds[tab.id] } : {}),
-            },
+            hoverCard: withPictureKey(
+              {
+                title: tab.title || host || "New tab",
+                text: displayAddress(tab.url),
+                ...(viewIds[tab.id] ? { browserView: viewIds[tab.id] } : {}),
+              },
+              keepPicture ? tab.id : null,
+            ),
           }
         : {}),
     };

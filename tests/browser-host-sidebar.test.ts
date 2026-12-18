@@ -207,3 +207,27 @@ describe("buildBrowserSidebarModel: opened tabs and opening in a pane", () => {
     });
   });
 });
+
+describe("buildBrowserSidebarModel: kept pictures", () => {
+  function card(features: string[], id: string) {
+    const model = buildBrowserSidebarModel({
+      features: [...ALL_FEATURES, ...features],
+      tabs: [{ id: "a", url: "https://a.example/", title: "A" }],
+      activeId: "a",
+      active: { url: "https://a.example/", loading: false, canGoBack: false, canGoForward: false },
+      loadingIds: new Set(),
+    });
+    const list = model!.body.find((block) => block.type === "list");
+    return list && list.type === "list" ? list.items.find((row) => row.id === id)?.hoverCard : undefined;
+  }
+
+  it("names each tab's picture by its id when the host keeps pictures", () => {
+    expect(card(["itemHoverCard", "itemHoverCardPicture"], "a")).toEqual({
+      title: "A", text: "a.example", pictureKey: "a",
+    });
+  });
+
+  it("leaves the picture unnamed for a host that does not keep pictures", () => {
+    expect(card(["itemHoverCard"], "a")).toEqual({ title: "A", text: "a.example" });
+  });
+});
