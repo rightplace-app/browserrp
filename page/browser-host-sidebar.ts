@@ -20,10 +20,12 @@ export interface BuildBrowserSidebarModelInput {
   loadingIds: ReadonlySet<string>;
   /** Each tab's browser view id, for the hover card picture the host draws. */
   viewIds?: Readonly<Record<string, string>>;
+  /** Tabs whose website this page has opened. The others are drawn dimmed until opened. */
+  openedIds?: ReadonlySet<string>;
 }
 
 export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): SidebarModel | null {
-  const { features, tabs, activeId, active, loadingIds, viewIds = {} } = input;
+  const { features, tabs, activeId, active, loadingIds, viewIds = {}, openedIds } = input;
   if (!features.includes("fieldLauncher") || !features.includes("itemActions")) return null;
 
   // Back, forward and reload at the left edge; New tab at the right (as sidebar browsers do).
@@ -40,6 +42,8 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
 
   // One line per tab: its icon and title. The address is in the field above.
   const openInPane = features.includes("listOpenInPane");
+  // A host that can open this same browser in the pane shows the whole list there.
+  const openPageInPane = openInPane && features.includes("listOpenInPanePage");
   const hoverCard = features.includes("itemHoverCard");
   const items: SidebarItem[] = tabs.map((tab) => {
     const host = hostOf(tab.url ?? "");
@@ -50,9 +54,18 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
       icon: loading ? "Loader" : "Globe",
       ...(features.includes("favicon") && tab.url !== null && !loading ? { favicon: tab.url } : {}),
       iconTone: "muted",
+      // A tab whose website was not opened since the browser opened looks dimmer.
+      ...(openedIds && tab.url !== null && !openedIds.has(tab.id) ? { muted: true } : {}),
       actions: [{ id: "close", icon: "X", label: "Close tab" }],
-      // Dragged onto a pane, the tab moves into a browser of its own there.
-      ...(openInPane && tab.url !== null ? { openInPane: { seed: { url: tab.url } } } : {}),
+      // Dragged onto a pane, this browser opens there with the tab shown (an older host
+      // opens a browser of its own with only that tab).
+      ...(openInPane && tab.url !== null
+        ? {
+            openInPane: openPageInPane
+              ? { target: "page" as const, seed: { tabId: tab.id, url: tab.url } }
+              : { seed: { url: tab.url } },
+          }
+        : {}),
       // Resting on a tab shows its title, full address and its last picture beside the sidebar.
       ...(hoverCard && tab.url !== null
         ? {

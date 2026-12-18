@@ -173,3 +173,37 @@ describe("buildBrowserSidebarModel", () => {
     expect(olderList.addRow).toBeUndefined();
   });
 });
+
+describe("buildBrowserSidebarModel: opened tabs and opening in a pane", () => {
+  function items(model: ReturnType<typeof buildBrowserSidebarModel>) {
+    const list = model!.body.find((block) => block.type === "list");
+    return list && list.type === "list" ? list.items : [];
+  }
+
+  it("dims a tab whose website was not opened; an empty tab is not dimmed", () => {
+    const rows = items(build({ openedIds: new Set(["a"]) }));
+    expect(rows.find((row) => row.id === "a")?.muted).toBeUndefined();
+    expect(rows.find((row) => row.id === "b")?.muted).toBeUndefined();
+    expect(rows.find((row) => row.id === "c")?.muted).toBe(true);
+  });
+
+  it("dims nothing when the page does not say which tabs it opened", () => {
+    expect(items(build()).some((row) => row.muted)).toBe(false);
+  });
+
+  it("asks the host to open this browser in the pane with the tab shown, when it can", () => {
+    const rows = items(build({ features: [...ALL_FEATURES, "listOpenInPane", "listOpenInPanePage"] }));
+    expect(rows.find((row) => row.id === "a")?.openInPane).toEqual({
+      target: "page",
+      seed: { tabId: "a", url: "https://github.com/wiredwp/rightplace" },
+    });
+    expect(rows.find((row) => row.id === "b")?.openInPane).toBeUndefined();
+  });
+
+  it("keeps the address-only request for a host that cannot open this browser again", () => {
+    const rows = items(build({ features: [...ALL_FEATURES, "listOpenInPane"] }));
+    expect(rows.find((row) => row.id === "a")?.openInPane).toEqual({
+      seed: { url: "https://github.com/wiredwp/rightplace" },
+    });
+  });
+});

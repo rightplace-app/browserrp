@@ -38,13 +38,17 @@ import {
   TABS_KEY,
   addTab,
   closeTab,
+  decodeSharedTabs,
   decodeTabs,
   encodeTabs,
+  mergeSharedTabs,
   mountedSet,
   moveTabs,
   openSeedUrl,
   openingTabs,
+  selectSeedTab,
   selectTab,
+  shareTabs,
   type BrowserTab,
   type BrowserTabsState,
   type FoundVisit,
@@ -123,6 +127,8 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const [opening, setOpening] = useState<Opening>({ state: "loading" });
   const [tabsState, setTabsState] = useState<BrowserTabsState | null>(null);
   const [shown, setShown] = useState<Set<string>>(() => new Set());
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
   const [viewInfo, setViewInfo] = useState<Record<string, ViewInfo>>({});
   const [addressBox, setAddressBox] = useState<{ mode: AddressBoxMode; initialText: string } | null>(null);
   const seedRef = useRef<Promise<unknown> | null>(null);
@@ -174,7 +180,13 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         const seedUrl = seed && typeof seed === "object" && typeof (seed as { url?: unknown }).url === "string"
           ? (seed as { url: string }).url
           : null;
-        if (seedUrl && isWebAddress(seedUrl)) {
+        // A tab of this browser dragged into another pane opens this browser there with
+        // that tab shown; a tab this browser no longer has opens from its address.
+        const seedTabId = seed && typeof seed === "object" ? (seed as { tabId?: unknown }).tabId : undefined;
+        const selected = selectSeedTab(initialState, seedTabId);
+        if (selected !== initialState) {
+          initialState = selected;
+        } else if (seedUrl && isWebAddress(seedUrl)) {
           initialState = openSeedUrl(initialState, seedUrl);
         }
         tabsStateRef.current = initialState;
@@ -258,6 +270,50 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     const current = tabsStateRef.current;
     return current ? handlesRef.current.get(current.activeId) ?? null : null;
   }, []);
+
+  // Another pane may show this same browser: its views share one tab list (which tab
+  // each shows stays its own). They talk through the host's same-Applet relay.
+  const views = ctx.views;
+  const relayTopic = resourceId ? `tabs:${resourceId}` : "";
+  const [instanceId] = useState(() => crypto.randomUUID());
+  /** The list this view last sent or took; only a change from it is sent. */
+  const lastSharedRef = useRef<string | null>(null);
+  const sendTabs = useCallback(
+    (tabs: BrowserTab[]) => {
+      const shared = shareTabs(tabs);
+      lastSharedRef.current = JSON.stringify(shared);
+      if (views && relayTopic) views.post(relayTopic, { from: instanceId, kind: "tabs", tabs: shared });
+    },
+    [instanceId, relayTopic, views],
+  );
+  useEffect(() => {
+    if (!views || !relayTopic || opening.state !== "ready") return;
+    const off = views.on(relayTopic, (data) => {
+      if (!data || typeof data !== "object") return;
+      const message = data as { from?: unknown; kind?: unknown; tabs?: unknown };
+      if (message.from === instanceId) return;
+      const current = tabsStateRef.current;
+      if (!current) return;
+      // A view that just opened asks for the list: its saved copy may be behind.
+      if (message.kind === "ask") {
+        sendTabs(current.tabs);
+        return;
+      }
+      if (message.kind !== "tabs") return;
+      const incoming = decodeSharedTabs(message.tabs);
+      if (!incoming) return;
+      const next = commitTabs((state) => mergeSharedTabs(state, incoming, mountedSet(state, shownRef.current)));
+      if (next) lastSharedRef.current = JSON.stringify(shareTabs(next.tabs));
+    });
+    // What this view opened with is not news to the others; only later changes are.
+    if (tabsStateRef.current) lastSharedRef.current = JSON.stringify(shareTabs(tabsStateRef.current.tabs));
+    views.post(relayTopic, { from: instanceId, kind: "ask" });
+    return off;
+  }, [commitTabs, instanceId, opening.state, relayTopic, sendTabs, views]);
+  useEffect(() => {
+    if (opening.state !== "ready" || !tabsState || lastSharedRef.current === null) return;
+    if (JSON.stringify(shareTabs(tabsState.tabs)) !== lastSharedRef.current) sendTabs(tabsState.tabs);
+  }, [opening.state, sendTabs, tabsState]);
 
   const openAddressBox = useCallback((mode: AddressBoxMode) => {
     const current = tabsStateRef.current;
@@ -538,8 +594,9 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       },
       loadingIds,
       viewIds,
+      openedIds: mountedSet(tabsState, shown),
     });
-  }, [activeInfo, activeTab, features, opening.state, tabsState, viewInfo, viewIds]);
+  }, [activeInfo, activeTab, features, opening.state, shown, tabsState, viewInfo, viewIds]);
 
   const { hostSidebar } = useSidebarHost({
     ctx,

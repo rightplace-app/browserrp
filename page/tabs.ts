@@ -181,3 +181,55 @@ export function suggest(query: string, tabs: BrowserTab[], visits: FoundVisit[])
     }));
   return [...openTabs, ...history];
 }
+
+/** The tab a seed names, when it is one of this browser's own tabs: it becomes the
+ *  active tab. A seed that names no tab of this list changes nothing. */
+export function selectSeedTab(state: BrowserTabsState, tabId: unknown): BrowserTabsState {
+  if (typeof tabId !== "string" || tabId === state.activeId) return state;
+  return state.tabs.some((tab) => tab.id === tabId) ? { ...state, activeId: tabId } : state;
+}
+
+/** The parts of the tab list another view of the same browser shares: ids, order,
+ *  addresses and titles. Which tab is shown stays each view's own. */
+export function shareTabs(tabs: BrowserTab[]): BrowserTab[] {
+  return tabs.map((tab) => ({ id: tab.id, url: tab.url, title: tab.title }));
+}
+
+export function decodeSharedTabs(value: unknown): BrowserTab[] | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TABS) return null;
+  const tabs = value.filter(isBrowserTab).map((tab) => ({ id: tab.id, url: tab.url, title: tab.title }));
+  if (tabs.length !== value.length || new Set(tabs.map((tab) => tab.id)).size !== tabs.length) return null;
+  return tabs;
+}
+
+/**
+ * Takes the tab list another view of the same browser reported. A tab this view shows
+ * keeps its own address and title: its website is its own, and following the other
+ * view's address would make the two views navigate each other. The shown tab stays
+ * shown; when the other view closed it, the tab now at its place is shown.
+ * Returns `state` itself when nothing changes.
+ */
+export function mergeSharedTabs(
+  state: BrowserTabsState,
+  incoming: BrowserTab[],
+  shownHere: ReadonlySet<string>,
+): BrowserTabsState {
+  if (incoming.length === 0) return state;
+  const own = new Map(state.tabs.map((tab) => [tab.id, tab]));
+  const tabs = incoming.map((tab) => {
+    const mine = own.get(tab.id);
+    return mine && shownHere.has(tab.id) ? mine : { ...tab };
+  });
+  let activeId = state.activeId;
+  if (!tabs.some((tab) => tab.id === activeId)) {
+    const index = state.tabs.findIndex((tab) => tab.id === activeId);
+    activeId = tabs[Math.min(Math.max(index, 0), tabs.length - 1)].id;
+  }
+  const same = activeId === state.activeId
+    && tabs.length === state.tabs.length
+    && tabs.every((tab, i) => {
+      const before = state.tabs[i];
+      return tab.id === before.id && tab.url === before.url && tab.title === before.title;
+    });
+  return same ? state : { tabs, activeId };
+}

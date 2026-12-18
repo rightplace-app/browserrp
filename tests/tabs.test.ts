@@ -4,13 +4,17 @@ import {
   MAX_TABS,
   addTab,
   closeTab,
+  decodeSharedTabs,
   decodeTabs,
   encodeTabs,
+  mergeSharedTabs,
   mountedSet,
   moveTabs,
   openSeedUrl,
   openingTabs,
+  selectSeedTab,
   selectTab,
+  shareTabs,
   suggest,
   type BrowserTab,
   type BrowserTabsState,
@@ -202,5 +206,54 @@ describe("suggestions", () => {
   it("shows the visits alone for an empty text, and only web addresses", () => {
     const results = suggest("", [tab("t1", "https://a.example/")], [visit("https://a.example/"), visit("javascript:alert(1)")]);
     expect(results.map((entry) => entry.url)).toEqual(["https://a.example/"]);
+  });
+});
+
+describe("one browser shown in two panes", () => {
+  const a = tab("a", "https://a.example/", "A");
+  const b = tab("b", "https://b.example/", "B");
+  const c = tab("c", "https://c.example/", "C");
+
+  it("a seed that names one of the tabs shows it; another tab id changes nothing", () => {
+    const state: BrowserTabsState = { tabs: [a, b], activeId: "a" };
+    expect(selectSeedTab(state, "b")).toEqual({ tabs: [a, b], activeId: "b" });
+    expect(selectSeedTab(state, "zzz")).toBe(state);
+    expect(selectSeedTab(state, undefined)).toBe(state);
+  });
+
+  it("takes the other view's list and keeps the tab it shows", () => {
+    const state: BrowserTabsState = { tabs: [a, b], activeId: "b" };
+    const next = mergeSharedTabs(state, [c, b, a], new Set(["b"]));
+    expect(next.tabs.map((t) => t.id)).toEqual(["c", "b", "a"]);
+    expect(next.activeId).toBe("b");
+  });
+
+  it("keeps the address and title of a tab this view shows", () => {
+    const state: BrowserTabsState = { tabs: [a, b], activeId: "a" };
+    const moved = { ...a, url: "https://a.example/elsewhere", title: "Elsewhere" };
+    const movedB = { ...b, url: "https://b.example/next", title: "Next" };
+    const next = mergeSharedTabs(state, [moved, movedB], new Set(["a"]));
+    expect(next.tabs[0]).toEqual(a);
+    expect(next.tabs[1]).toEqual(movedB);
+  });
+
+  it("shows the tab now at its place when the other view closed the shown one", () => {
+    const state: BrowserTabsState = { tabs: [a, b, c], activeId: "b" };
+    const next = mergeSharedTabs(state, [a, c], new Set(["b"]));
+    expect(next.activeId).toBe("c");
+  });
+
+  it("returns the same state when nothing changed", () => {
+    const state: BrowserTabsState = { tabs: [a, b], activeId: "a" };
+    expect(mergeSharedTabs(state, shareTabs(state.tabs), new Set(["a"]))).toBe(state);
+    expect(mergeSharedTabs(state, [], new Set())).toBe(state);
+  });
+
+  it("refuses a malformed shared list", () => {
+    expect(decodeSharedTabs([a, a])).toBeNull();
+    expect(decodeSharedTabs([])).toBeNull();
+    expect(decodeSharedTabs([{ id: "x", url: "javascript:alert(1)", title: "" }])).toBeNull();
+    expect(decodeSharedTabs("nope")).toBeNull();
+    expect(decodeSharedTabs([a, b])).toEqual([a, b]);
   });
 });
