@@ -35,6 +35,19 @@ function build(overrides: Partial<Parameters<typeof buildBrowserSidebarModel>[0]
 }
 
 describe("buildBrowserSidebarModel", () => {
+  it("offers to fill a saved login only when the active site has one", () => {
+    const ids = (model: ReturnType<typeof build>) => (model?.toolbar?.items ?? []).map((item) => ("id" in item ? item.id : item.type));
+    expect(ids(build())).not.toContain("fillLogin");
+    const withLogin = build({ loginHere: true });
+    expect(ids(withLogin)).toContain("fillLogin");
+    expect((withLogin?.toolbar?.items ?? []).find((item) => "id" in item && item.id === "fillLogin")).toEqual({
+      type: "button",
+      id: "fillLogin",
+      icon: "KeyRound",
+      label: "Fill saved login",
+    });
+  });
+
   it("says a tab is signing in while its site's sign-in window is open", () => {
     const model = build({ signingInIds: new Set(["a"]) });
     const items = (model!.body.find((block) => block.type === "list") as { items: { id: string; trailing?: string }[] }).items;

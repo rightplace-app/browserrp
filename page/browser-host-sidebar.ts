@@ -20,6 +20,8 @@ export interface BuildBrowserSidebarModelInput {
   loadingIds: ReadonlySet<string>;
   /** Tabs whose site has a sign-in window open. */
   signingInIds?: ReadonlySet<string>;
+  /** The active tab's site has a saved login: the toolbar offers to fill it. */
+  loginHere?: boolean;
   /** Each tab's browser view id, for the hover card picture the host draws. */
   viewIds?: Readonly<Record<string, string>>;
   /** Tabs whose website this page has opened. The others are drawn dimmed until opened. */
@@ -37,7 +39,7 @@ function withPictureKey(card: HoverCard, pictureKey: string | null): HoverCard {
 }
 
 export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): SidebarModel | null {
-  const { features, tabs, activeId, active, loadingIds, signingInIds, viewIds = {}, openedIds } = input;
+  const { features, tabs, activeId, active, loadingIds, signingInIds, viewIds = {}, openedIds, loginHere = false } = input;
   if (!features.includes("fieldLauncher") || !features.includes("itemActions")) return null;
 
   // Back, forward and reload at the left edge; New tab at the right (as sidebar browsers do).
@@ -48,6 +50,7 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
     active.loading
       ? { type: "button", id: "stop", icon: "X", label: "Stop" }
       : { type: "button", id: "reload", icon: "RotateCw", label: "Reload", disabled: active.url === null },
+    ...(loginHere ? [{ type: "button" as const, id: "fillLogin", icon: "KeyRound", label: "Fill saved login" }] : []),
     features.includes("toolbarSpacer") ? { type: "spacer" } : { type: "separator" },
     { type: "button", id: "newTab", icon: "Plus", label: "New tab", disabled: tabs.length >= MAX_TABS },
   ];

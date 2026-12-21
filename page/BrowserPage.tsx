@@ -618,6 +618,34 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     };
   }, [activeTitle, ctx]);
 
+  // A saved login for the site in the active tab (the Core browser session's own logins;
+  // RightPlace answers only yes or no, never which login).
+  const [loginHere, setLoginHere] = useState(false);
+  const activeViewId = tabsState ? viewIds[tabsState.activeId] : undefined;
+  const activeAddress = activeTab?.url ?? null;
+  const activeLoading = activeInfo.loading;
+  useEffect(() => {
+    const logins = sdk?.logins;
+    if (!logins || !activeViewId || activeLoading || activeAddress === null) {
+      setLoginHere(false);
+      return;
+    }
+    let current = true;
+    logins.has({ viewId: activeViewId }).then(
+      (has) => {
+        if (current) setLoginHere(has);
+      },
+      () => {
+        if (current) setLoginHere(false);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [sdk, activeViewId, activeAddress, activeLoading]);
+  const viewIdsRef = useRef(viewIds);
+  viewIdsRef.current = viewIds;
+
   // The host sidebar model is built from the page's own state and memoised on its input.
   const features = ctx.sdk.workspaces?.capabilities?.sidebarFeatures;
   const sidebarModel = useMemo(() => {
@@ -642,8 +670,9 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       signingInIds,
       viewIds,
       openedIds: mountedSet(tabsState, shown),
+      loginHere,
     });
-  }, [activeInfo, activeTab, features, opening.state, shown, tabsState, viewInfo, viewIds]);
+  }, [activeInfo, activeTab, features, loginHere, opening.state, shown, tabsState, viewInfo, viewIds]);
 
   useSidebarHost({
     ctx,
@@ -665,6 +694,10 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           else if (action.id === "reload") handle?.reload();
           else if (action.id === "stop") handle?.stop();
           else if (action.id === "newTab") openAddressBox("new");
+          else if (action.id === "fillLogin") {
+            const viewId = viewIdsRef.current[current.activeId];
+            if (viewId) void sdk?.logins?.fill({ viewId }).catch(() => {});
+          }
           return;
         }
         case "fieldActivate":
