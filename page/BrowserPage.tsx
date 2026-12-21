@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AppWindow, Copy, ExternalLink, Plus, RotateCw, Search, X } from "lucide-react";
+import { AppWindow, Copy, ExternalLink, KeyRound, Plus, RotateCw, Search, X } from "lucide-react";
 import { Button, type BrowserViewEventLike } from "@rightplace/ui";
 import {
   useSidebarHost,
@@ -130,6 +130,8 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
    *  card of a tab never opened. They are not counted as opened. */
   const [previewing, setPreviewing] = useState<ReadonlySet<string>>(() => new Set());
   const [viewInfo, setViewInfo] = useState<Record<string, ViewInfo>>({});
+  // A login the person just submitted that RightPlace offers to save (one at a time).
+  const [loginOffer, setLoginOffer] = useState<{ tabId: string; offerId: string; site: string; kind: "new" | "changed" } | null>(null);
   const [addressBox, setAddressBox] = useState<{ mode: AddressBoxMode; initialText: string } | null>(null);
   const seedRef = useRef<Promise<unknown> | null>(null);
   /** This page showed sites in private mode: nothing of it is saved. */
@@ -482,6 +484,14 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
             prev[tabId] ? { ...prev, [tabId]: { ...prev[tabId], loading: false, signingIn: false } } : prev,
           );
           break;
+        // The person submitted a sign-in form: offer to save it (RightPlace's own sheet
+        // shows the user name and decides; this page knows only the site).
+        case "login-offer":
+          setLoginOffer({ tabId, offerId: event.offerId, site: event.site, kind: event.kind });
+          break;
+        case "login-offer-ended":
+          setLoginOffer((offer) => (offer?.offerId === event.offerId ? null : offer));
+          break;
         // RightPlace shows the sign-in window; the tab row says where to finish.
         case "popup":
           setViewInfo((prev) => ({
@@ -618,6 +628,20 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     };
   }, [activeTitle, ctx]);
 
+  const reviewLoginOffer = useCallback(() => {
+    const offer = loginOffer;
+    const viewId = offer ? viewIdsRef.current[offer.tabId] : undefined;
+    setLoginOffer(null);
+    if (!offer || !viewId) return;
+    void sdk?.logins
+      ?.review({ viewId, offerId: offer.offerId })
+      .then((answer) => {
+        // A saved login now shows the key on this site.
+        if ((answer === "saved" || answer === "updated") && viewId === activeViewIdRef.current) setLoginHere(true);
+      })
+      .catch(() => {});
+  }, [loginOffer, sdk]);
+
   // A saved login for the site in the active tab (the Core browser session's own logins;
   // RightPlace answers only yes or no, never which login).
   const [loginHere, setLoginHere] = useState(false);
@@ -645,6 +669,8 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   }, [sdk, activeViewId, activeAddress, activeLoading]);
   const viewIdsRef = useRef(viewIds);
   viewIdsRef.current = viewIds;
+  const activeViewIdRef = useRef(activeViewId);
+  activeViewIdRef.current = activeViewId;
 
   // The host sidebar model is built from the page's own state and memoised on its input.
   const features = ctx.sdk.workspaces?.capabilities?.sidebarFeatures;
@@ -829,6 +855,31 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     // No background over the website's place: where Core cuts the website for a
     // dialog, its still picture lies under this frame and must show through.
     <div className="comp-browser-applet flex h-full w-full flex-col text-foreground">
+      {loginOffer && loginOffer.tabId === activeId && (
+        <div
+          className="comp-browser-applet__login-offer flex shrink-0 items-center gap-2 border-b border-border bg-background px-3"
+          style={{ height: "var(--toolbar-height)" }}
+        >
+          <KeyRound className="comp-browser-applet__login-offer-icon size-4 shrink-0" />
+          <span className="comp-browser-applet__login-offer-text min-w-0 flex-1 truncate">
+            {loginOffer.kind === "changed"
+              ? `Update the saved login for ${loginOffer.site}?`
+              : `Save login for ${loginOffer.site}?`}
+          </span>
+          <Button className="comp-browser-applet__login-offer-save" size="sm" onClick={reviewLoginOffer}>
+            {loginOffer.kind === "changed" ? "Update…" : "Save…"}
+          </Button>
+          <Button
+            className="comp-browser-applet__login-offer-close"
+            size="sm"
+            variant="ghost"
+            aria-label="Not now"
+            onClick={() => setLoginOffer(null)}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      )}
       <div className="comp-browser-applet__page relative min-h-0 flex-1">
         {tabs
           .filter((tab) => mounted.has(tab.id))
