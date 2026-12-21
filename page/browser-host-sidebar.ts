@@ -18,6 +18,8 @@ export interface BuildBrowserSidebarModelInput {
   active: BrowserActiveView;
   /** Tabs whose view last reported loading: true. */
   loadingIds: ReadonlySet<string>;
+  /** Tabs whose site has a sign-in window open. */
+  signingInIds?: ReadonlySet<string>;
   /** Each tab's browser view id, for the hover card picture the host draws. */
   viewIds?: Readonly<Record<string, string>>;
   /** Tabs whose website this page has opened. The others are drawn dimmed until opened. */
@@ -35,7 +37,7 @@ function withPictureKey(card: HoverCard, pictureKey: string | null): HoverCard {
 }
 
 export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): SidebarModel | null {
-  const { features, tabs, activeId, active, loadingIds, viewIds = {}, openedIds } = input;
+  const { features, tabs, activeId, active, loadingIds, signingInIds, viewIds = {}, openedIds } = input;
   if (!features.includes("fieldLauncher") || !features.includes("itemActions")) return null;
 
   // Back, forward and reload at the left edge; New tab at the right (as sidebar browsers do).
@@ -61,10 +63,13 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
   const items: SidebarItem[] = tabs.map((tab) => {
     const host = hostOf(tab.url ?? "");
     const loading = loadingIds.has(tab.id);
+    const signingIn = signingInIds?.has(tab.id) === true;
     return {
       id: tab.id,
       label: tab.title || host || "New tab",
-      icon: loading ? "Loader" : "Globe",
+      icon: loading ? "Loader" : signingIn ? "KeyRound" : "Globe",
+      // The site's sign-in window is open: the person finishes there.
+      ...(signingIn ? { trailing: "Signing in…" } : {}),
       ...(features.includes("favicon") && tab.url !== null && !loading ? { favicon: tab.url } : {}),
       iconTone: "muted",
       // A tab whose website was not opened since the browser opened looks dimmer.

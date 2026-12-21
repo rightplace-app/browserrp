@@ -74,6 +74,8 @@ interface ViewInfo {
   loading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
+  /** The site's sign-in window is open: the person finishes there. */
+  signingIn?: boolean;
 }
 
 const EMPTY_VIEW_INFO: ViewInfo = { loading: false, canGoBack: false, canGoForward: false };
@@ -462,14 +464,30 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         case "loading":
           setViewInfo((prev) => ({
             ...prev,
-            [tabId]: { loading: event.loading, canGoBack: event.canGoBack, canGoForward: event.canGoForward },
+            [tabId]: {
+              ...prev[tabId],
+              loading: event.loading,
+              canGoBack: event.canGoBack,
+              canGoForward: event.canGoForward,
+            },
           }));
           break;
         case "failed":
-        case "closed":
           setViewInfo((prev) =>
             prev[tabId] ? { ...prev, [tabId]: { ...prev[tabId], loading: false } } : prev,
           );
+          break;
+        case "closed":
+          setViewInfo((prev) =>
+            prev[tabId] ? { ...prev, [tabId]: { ...prev[tabId], loading: false, signingIn: false } } : prev,
+          );
+          break;
+        // RightPlace shows the sign-in window; the tab row says where to finish.
+        case "popup":
+          setViewInfo((prev) => ({
+            ...prev,
+            [tabId]: { ...(prev[tabId] ?? EMPTY_VIEW_INFO), signingIn: event.state === "opened" },
+          }));
           break;
         case "new-window": {
           if (!current) return;
@@ -605,8 +623,10 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const sidebarModel = useMemo(() => {
     if (opening.state !== "ready" || !tabsState) return null;
     const loadingIds = new Set<string>();
+    const signingInIds = new Set<string>();
     for (const [tabId, info] of Object.entries(viewInfo)) {
       if (info.loading) loadingIds.add(tabId);
+      if (info.signingIn) signingInIds.add(tabId);
     }
     return buildBrowserSidebarModel({
       features: features ?? EMPTY_FEATURES,
@@ -619,6 +639,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         canGoForward: activeInfo.canGoForward,
       },
       loadingIds,
+      signingInIds,
       viewIds,
       openedIds: mountedSet(tabsState, shown),
     });

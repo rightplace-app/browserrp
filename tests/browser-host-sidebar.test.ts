@@ -35,6 +35,14 @@ function build(overrides: Partial<Parameters<typeof buildBrowserSidebarModel>[0]
 }
 
 describe("buildBrowserSidebarModel", () => {
+  it("says a tab is signing in while its site's sign-in window is open", () => {
+    const model = build({ signingInIds: new Set(["a"]) });
+    const items = (model!.body.find((block) => block.type === "list") as { items: { id: string; trailing?: string }[] }).items;
+    expect(items.find((item) => item.id === "a")?.trailing).toBe("Signing in…");
+    expect(items.find((item) => item.id === "c")?.trailing).toBeUndefined();
+    expect(build()!.body.some((block) => block.type === "list" && (block as { items: { trailing?: string }[] }).items.some((item) => item.trailing))).toBe(false);
+  });
+
   it("returns null without the launcher field or item actions", () => {
     expect(build({ features: ALL_FEATURES.filter((feature) => feature !== "fieldLauncher") })).toBeNull();
     expect(build({ features: ALL_FEATURES.filter((feature) => feature !== "itemActions") })).toBeNull();
