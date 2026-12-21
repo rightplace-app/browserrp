@@ -628,13 +628,13 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     };
   }, [activeTitle, ctx]);
 
-  const reviewLoginOffer = useCallback(() => {
+  const answerLoginOffer = useCallback((choice: "save" | "never") => {
     const offer = loginOffer;
     const viewId = offer ? viewIdsRef.current[offer.tabId] : undefined;
     setLoginOffer(null);
     if (!offer || !viewId) return;
     void sdk?.logins
-      ?.review({ viewId, offerId: offer.offerId })
+      ?.review({ viewId, offerId: offer.offerId, choice })
       .then((answer) => {
         // A saved login now shows the key on this site.
         if ((answer === "saved" || answer === "updated") && viewId === activeViewIdRef.current) setLoginHere(true);
@@ -866,9 +866,19 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
               ? `Update the saved login for ${loginOffer.site}?`
               : `Save login for ${loginOffer.site}?`}
           </span>
-          <Button className="comp-browser-applet__login-offer-save" size="sm" onClick={reviewLoginOffer}>
-            {loginOffer.kind === "changed" ? "Update…" : "Save…"}
+          <Button className="comp-browser-applet__login-offer-save" size="sm" onClick={() => answerLoginOffer("save")}>
+            {loginOffer.kind === "changed" ? "Update" : "Save"}
           </Button>
+          {loginOffer.kind === "new" && (
+            <Button
+              className="comp-browser-applet__login-offer-never"
+              size="sm"
+              variant="ghost"
+              onClick={() => answerLoginOffer("never")}
+            >
+              Never
+            </Button>
+          )}
           <Button
             className="comp-browser-applet__login-offer-close"
             size="sm"
