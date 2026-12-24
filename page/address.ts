@@ -96,6 +96,18 @@ export function displayAddress(url: string | null | undefined): string {
   return url.replace(/^https?:\/\//i, "").replace(/\/$/, "").slice(0, 200);
 }
 
+/** A site's short name: `github` for `gist.github.com`, `bbc` for `www.bbc.co.uk`. An
+ *  address of this computer or a number stays whole, with its port. */
+export function siteName(host: string): string {
+  const [name, port] = host.split(":");
+  const parts = name.split(".");
+  if (port || parts.length < 2 || /^[\d.]+$/.test(name)) return host;
+  const last = parts.length - 1;
+  // A country's own second level, as in `co.uk`.
+  const at = last >= 2 && parts[last].length === 2 && parts[last - 1].length <= 3 ? last - 2 : last - 1;
+  return parts[at];
+}
+
 /** The host of an address, for a short label; empty when it has none. */
 export function hostOf(address: string): string {
   try {

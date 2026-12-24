@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { decodeSaved, displayAddress, encodeSaved, hostOf, isToolTab, isWebAddress, openingAddress, startAddress, toAddress } from "../page/address";
+import { decodeSaved, displayAddress, encodeSaved, hostOf, isToolTab, isWebAddress, openingAddress, startAddress, toAddress,
+  siteName,
+} from "../page/address";
+
+describe("a site's short name", () => {
+  it("is the name people know it by", () => {
+    expect(["github.com", "gist.github.com", "www.bbc.co.uk", "localhost:10033", "127.0.0.1", "t.co"].map(siteName)).toEqual([
+      "github", "github", "bbc", "localhost:10033", "127.0.0.1", "t",
+    ]);
+  });
+});
 
 describe("what the user typed", () => {
   it("keeps a web address as it is", () => {

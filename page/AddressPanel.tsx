@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Search } from "lucide-react";
 import { Favicon } from "@rightplace/ui";
-import { displayAddress, hostOf, isSearch, toAddress } from "./address.js";
+import { displayAddress, hostOf, isSearch, siteName, toAddress } from "./address.js";
 import { injectBrowserStyles } from "./browserStyles.js";
 import { recentSites, suggest, whenVisited, type BrowserTab, type FoundVisit } from "./tabs.js";
 
@@ -205,7 +205,7 @@ export default function AddressPanel({
               onClick={() => onChoose({ type: "url", url: site.url })}
             >
               <Favicon url={site.url} size={16} lookup="site" />
-              <span className="comp-browser-applet__site-name">{site.host}</span>
+              <span className="comp-browser-applet__site-name">{siteName(site.host)}</span>
             </button>
           ))}
         </div>
