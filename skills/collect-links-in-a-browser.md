@@ -15,7 +15,8 @@ do not list links in chat. Put them in one Browser, so they can look through the
    ```
 
    `added` and `existing` give each tab's handle (`t4`). `skipped` with `limit` means the Browser
-   is full (32): do not close the person's tabs, say what did not fit.
+   is full (32). From a results page you have read, use `"links":{"tab":"t1","refs":["a5"]}`
+   in place of `urls`. When full, do not close the person's tabs, say what did not fit.
 4. Show it: `rprp open "<Browser name>"`. Report in two lines: the Browser, how many tabs, your
    finding. Do not repeat the addresses in chat.
 

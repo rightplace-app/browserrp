@@ -10,6 +10,14 @@ use crate::Host;
 pub const MAX_TABS: usize = 32;
 const KEY: &str = "tabs";
 
+/// An agent asked the person to do something in a tab (sign in, a human check).
+#[derive(Clone, Debug, PartialEq)]
+pub struct HandOff {
+    pub reason: String,
+    pub message: String,
+    pub done: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tab {
     pub id: String,
@@ -20,6 +28,7 @@ pub struct Tab {
     pub handle: String,
     /// Opened by an agent (decision D5).
     pub by_agent: bool,
+    pub hand_off: Option<HandOff>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -34,7 +43,7 @@ pub struct Saved {
 
 impl Saved {
     pub fn new_tab(&mut self, url: Option<String>, title: &str, by_agent: bool) -> Tab {
-        Tab { id: uuid_v4(), url, title: title.to_owned(), handle: self.take_handle(), by_agent }
+        Tab { id: uuid_v4(), url, title: title.to_owned(), handle: self.take_handle(), by_agent, hand_off: None }
     }
 
     pub fn take_handle(&mut self) -> String {
@@ -60,6 +69,9 @@ impl Saved {
             "tabs": self.tabs.iter().map(|tab| json!({
                 "id": tab.id, "url": tab.url, "title": tab.title,
                 "handle": tab.handle, "by": if tab.by_agent { "agent" } else { "person" },
+                "handOff": tab.hand_off.as_ref().map(|hand_off| json!({
+                    "reason": hand_off.reason, "message": hand_off.message, "done": hand_off.done,
+                })),
             })).collect::<Vec<_>>(),
         })
     }
@@ -91,6 +103,13 @@ impl Saved {
                 title: item.get("title").and_then(Value::as_str).unwrap_or("").to_owned(),
                 handle,
                 by_agent: item.get("by").and_then(Value::as_str) == Some("agent"),
+                hand_off: item.get("handOff").and_then(|value| {
+                    Some(HandOff {
+                        reason: value.get("reason")?.as_str()?.to_owned(),
+                        message: value.get("message")?.as_str()?.to_owned(),
+                        done: value.get("done")?.as_bool()?,
+                    })
+                }),
             });
         }
         if saved.tabs.is_empty() {

@@ -48,7 +48,8 @@ export default function TabView({ tab, visible, sdk, onTabEvent, register, onVie
   const tabSdk = useMemo<BrowserViewSdkLike>(() => {
     const wrapped = Object.create(sdk) as BrowserViewSdkLike;
     wrapped.open = async (args) => {
-      const opened = await sdk.open(args);
+      // The tab's own id names the view, so this Applet's backend finds it for an agent.
+      const opened = await sdk.open({ ...args, key: tab.id } as typeof args);
       onViewIdRef.current?.(tab.id, opened.viewId);
       return opened;
     };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AppWindow, Copy, ExternalLink, KeyRound, Plus, RotateCw, X } from "lucide-react";
+import { AppWindow, Bot, Copy, ExternalLink, Hand, KeyRound, Plus, RotateCw, X } from "lucide-react";
 import { Button, type BrowserViewEventLike } from "@rightplace/ui";
 import {
   useSidebarHost,
@@ -48,7 +48,8 @@ import {
   type FoundVisit,
   type SavedTabs,
 } from "./tabs.js";
-import { loadTabs, saveTabs } from "./tabStore.js";
+import { agentSdk, HOLD_MS } from "./agentViews.js";
+import { finishHandOff, loadTabs, saveTabs, type HandOff } from "./tabStore.js";
 
 injectBrowserStyles();
 
@@ -137,6 +138,10 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   // A login the person just submitted that RightPlace offers to save (one at a time).
   const [loginOffer, setLoginOffer] = useState<{ tabId: string; offerId: string; site: string; kind: "new" | "changed" } | null>(null);
   const [addressBox, setAddressBox] = useState<{ mode: AddressBoxMode; initialText: string } | null>(null);
+  /** Tabs an agent works in, with what it says it is doing: kept open until it is done. */
+  const [agentTabs, setAgentTabs] = useState<ReadonlyMap<string, string | null>>(() => new Map());
+  /** Tabs an agent handed to the person. */
+  const [handOffs, setHandOffs] = useState<HandOff[]>([]);
   const seedRef = useRef<Promise<unknown> | null>(null);
   /** The saved list this page last took or wrote: its revision, and the tabs in it. */
   const storedRef = useRef<{ rev: number; ids: ReadonlySet<string> }>({ rev: 0, ids: new Set() });
@@ -171,6 +176,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           const stored = await loadTabs(ctx, resourceId);
           start = stored.start;
           savedTabs = stored.saved;
+          setHandOffs(stored.handOffs);
           storedRef.current = { rev: stored.rev, ids: new Set(stored.saved?.tabs.map((tab) => tab.id)) };
         }
         if (!live) return;
@@ -236,33 +242,46 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     return next;
   }, []);
 
+  const handOffsRef = useRef(handOffs);
+  handOffsRef.current = handOffs;
   /** Takes the list somebody else saved: an agent, or another view of this browser. */
   const takeSaved = useCallback(
-    (rev: number, saved: SavedTabs): BrowserTabsState | null => {
+    (rev: number, saved: SavedTabs, asked: HandOff[]): BrowserTabsState | null => {
       const { ids } = storedRef.current;
       storedRef.current = { rev, ids: new Set(saved.tabs.map((tab) => tab.id)) };
-      return commitTabs((state) => mergeSavedTabs(state, ids, saved.tabs, mountedSet(state, shownRef.current)));
+      const before = new Set(handOffsRef.current.map((handOff) => handOff.tabId));
+      const asking = asked.find((handOff) => !before.has(handOff.tabId));
+      setHandOffs(asked);
+      return commitTabs((state) => {
+        const merged = mergeSavedTabs(state, ids, saved.tabs, mountedSet(state, shownRef.current));
+        // The person is asked to do something in that tab: show it.
+        return asking ? selectTab(merged, asking.tabId) : merged;
+      });
     },
     [commitTabs],
   );
 
   // An agent may open or close tabs while this page shows them.
   const reloadRef = useRef<Promise<void>>(Promise.resolve());
+  const reloadSaved = useCallback((): Promise<void> => {
+    reloadRef.current = reloadRef.current
+      .then(async () => {
+        // What a private page shows is not the saved list, and never becomes it.
+        if (privateRef.current) return;
+        const stored = await loadTabs(ctx, resourceId);
+        if (!stored.saved || stored.rev <= storedRef.current.rev) return;
+        takeSaved(stored.rev, stored.saved, stored.handOffs);
+      })
+      .catch(() => {});
+    return reloadRef.current;
+  }, [ctx, resourceId, takeSaved]);
   useEffect(() => {
     if (opening.state !== "ready" || !resourceId || isToolTab(resourceId)) return;
     let live = true;
     let off: (() => void) | undefined;
     void ctx.sdk.dataChanges
       ?.subscribe(() => {
-        reloadRef.current = reloadRef.current
-          .then(async () => {
-            // What a private page shows is not the saved list, and never becomes it.
-            if (!live || privateRef.current) return;
-            const stored = await loadTabs(ctx, resourceId);
-            if (!live || !stored.saved || stored.rev <= storedRef.current.rev) return;
-            takeSaved(stored.rev, stored.saved);
-          })
-          .catch(() => {});
+        if (live) void reloadSaved();
       })
       .then((release: () => void) => {
         if (live) off = release;
@@ -272,7 +291,41 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       live = false;
       off?.();
     };
-  }, [ctx, opening.state, resourceId, takeSaved]);
+  }, [ctx, opening.state, reloadSaved, resourceId]);
+
+  // An agent asks for a tab: it is opened and kept while the agent works in it.
+  const holdTimers = useRef(new Map<string, number>());
+  const releaseTab = useCallback((id: string) => {
+    window.clearTimeout(holdTimers.current.get(id));
+    holdTimers.current.delete(id);
+    setAgentTabs((current) => {
+      if (!current.has(id)) return current;
+      const next = new Map(current);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+  useEffect(() => {
+    if (opening.state !== "ready") return;
+    const off = agentSdk(sdk).onWanted?.(async ({ key, show, label }) => {
+      const open = () => tabsStateRef.current?.tabs.some((tab) => tab.id === key && tab.url !== null) === true;
+      // Its address may have been saved a moment ago.
+      if (!open()) await reloadSaved();
+      if (!open()) return;
+      window.clearTimeout(holdTimers.current.get(key));
+      holdTimers.current.set(key, window.setTimeout(() => releaseTab(key), HOLD_MS));
+      setAgentTabs((current) => (current.has(key) && current.get(key) === label ? current : new Map(current).set(key, label)));
+      if (show) commitTabs((state) => selectTab(state, key));
+    });
+    return off;
+  }, [commitTabs, opening.state, releaseTab, reloadSaved, sdk]);
+  useEffect(() => {
+    const timers = holdTimers.current;
+    return () => {
+      for (const timer of timers.values()) window.clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
 
   // Save the whole saved-tabs value a little after it settles, and when the page goes.
   const pendingTabs = useRef<{ timer: number; value: SavedTabs } | null>(null);
@@ -303,7 +356,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
             storedRef.current = { rev: answer.rev, ids: new Set(next.tabs.map((tab) => tab.id)) };
             return;
           }
-          const merged = takeSaved(answer.rev, answer.saved);
+          const merged = takeSaved(answer.rev, answer.saved, answer.handOffs);
           if (!merged || sameTabs(merged.tabs, answer.saved.tabs)) return;
           next = { start: next.start, tabs: merged.tabs, activeId: merged.activeId };
         }
@@ -922,9 +975,12 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   }
 
   const mounted = tabsState ? mountedSet(tabsState, shown) : new Set<string>();
-  for (const id of previewing) {
+  for (const id of [...previewing, ...agentTabs.keys()]) {
     if (tabsState?.tabs.some((tab) => tab.id === id && tab.url !== null)) mounted.add(id);
   }
+
+  const handOff = handOffs.find((candidate) => candidate.tabId === activeId);
+  const agentLabel = agentTabs.get(activeId);
 
   return (
     // No background over the website's place: where Core cuts the website for a
@@ -965,6 +1021,47 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           </Button>
         </div>
       )}
+      {handOff ? (
+        <div
+          className="comp-browser-applet__hand-off flex shrink-0 items-center gap-2 border-b border-border bg-background px-3"
+          style={{ minHeight: "var(--toolbar-height)" }}
+        >
+          <Hand className="size-4 shrink-0" aria-hidden />
+          <span className="comp-browser-applet__hand-off-text min-w-0 flex-1 py-1">{handOff.message}</span>
+          <Button
+            className="comp-browser-applet__hand-off-done"
+            size="sm"
+            onClick={() => {
+              setHandOffs((current) => current.filter((candidate) => candidate !== handOff));
+              void finishHandOff(ctx, resourceId, handOff.tabId).catch(() => {});
+            }}
+          >
+            Done
+          </Button>
+        </div>
+      ) : agentLabel !== undefined ? (
+        <div
+          className="comp-browser-applet__agent flex shrink-0 items-center gap-2 border-b border-border bg-background px-3"
+          style={{ height: "var(--toolbar-height)" }}
+        >
+          <Bot className="size-4 shrink-0" aria-hidden />
+          <span className="comp-browser-applet__agent-text min-w-0 flex-1 truncate">
+            {agentLabel ? `Agent: ${agentLabel}` : "An agent is working in this tab"}
+          </span>
+          <Button
+            className="comp-browser-applet__agent-stop"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              const viewId = viewIdsRef.current[activeId];
+              if (viewId) void agentSdk(sdk).stopAgent?.({ viewId, stopped: true }).catch(() => {});
+              releaseTab(activeId);
+            }}
+          >
+            Stop
+          </Button>
+        </div>
+      ) : null}
       <div className="comp-browser-applet__page relative min-h-0 flex-1">
         {tabs
           .filter((tab) => mounted.has(tab.id))

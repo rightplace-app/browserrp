@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "portable",
   "id": "@rightplace/browser",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.20",
@@ -16,7 +16,7 @@
   "color": "#0ea5e9",
   "category": "Core",
   "description": "A web browser inside a project. Its website tabs live in the left sidebar with an address box in the page and come back when you return.",
-  "agent_instruction": "A web browser the person sees, with website tabs. When you have two or more addresses for the person, put them in one Browser with openTabs instead of listing links in chat (skill collect-links-in-a-browser).",
+  "agent_instruction": "A web browser the person sees, with website tabs that agents can fill, read and operate. Start with the skill browser-basics. When you have two or more addresses for the person, put them in one Browser with openTabs instead of listing links in chat (skill collect-links-in-a-browser).",
   "published": true,
   "availableAsUtil": {
     "pathSegment": "web",
@@ -37,12 +37,19 @@
     "browser:tabs:write",
     "browser:tabs:save",
     "storage:kv",
-    "events:emit"
+    "events:emit",
+    "browser:page:read",
+    "browser:page:act",
+    "browser:page:write"
   ],
   "categories": [
     {
       "id": "tabs",
       "label": "Tabs"
+    },
+    {
+      "id": "pages",
+      "label": "Pages"
     }
   ],
   "methods": [
@@ -111,6 +118,15 @@
                     "string",
                     "null"
                   ]
+                },
+                "live": {
+                  "type": "boolean"
+                },
+                "handOff": {
+                  "enum": [
+                    "waiting",
+                    "done"
+                  ]
                 }
               },
               "required": [
@@ -141,7 +157,7 @@
       "category": "tabs",
       "permission": "browser:tabs:write",
       "defaultEnabled": true,
-      "description": "Put several web addresses into one Browser as tabs, in order. No site is loaded until the person looks at its tab. An address already open is reported, not opened twice; at 32 tabs the rest is skipped. Works while the Browser is closed.",
+      "description": "Put several web addresses into one Browser as tabs, in order: urls, or links read in a tab by their refs. No site is loaded until the person looks at its tab. An address already open is reported, not opened twice; at 32 tabs the rest is skipped. Works while the Browser is closed.",
       "handler": "backend",
       "runIn": "backend",
       "scope": "resource",
@@ -184,11 +200,33 @@
                 }
               ]
             }
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "tab": {
+                "type": "string",
+                "pattern": "^t[0-9]+$",
+                "description": "A tab's handle, such as t4."
+              },
+              "refs": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 32,
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "refs"
+            ],
+            "additionalProperties": false,
+            "description": "Instead of urls: links by their refs from the last read of a tab."
           }
         },
         "required": [
-          "resourceId",
-          "urls"
+          "resourceId"
         ],
         "additionalProperties": false
       },
@@ -261,15 +299,15 @@
           },
           "limit": {
             "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
           }
         },
-        "required": [
-          "added",
-          "existing",
-          "skipped",
-          "count",
-          "limit"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "tags": [
@@ -345,12 +383,15 @@
               ],
               "additionalProperties": false
             }
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
           }
         },
-        "required": [
-          "closed",
-          "kept"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "tags": [
@@ -429,6 +470,33 @@
                           "enum": [
                             "agent",
                             "person"
+                          ]
+                        },
+                        "handOff": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "done": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "reason",
+                                "message",
+                                "done"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         }
                       },
@@ -583,6 +651,33 @@
                         "agent",
                         "person"
                       ]
+                    },
+                    "handOff": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "reason": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "done": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "reason",
+                            "message",
+                            "done"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -614,14 +709,556 @@
         "safety:write",
         "internal"
       ]
+    },
+    {
+      "name": "@rightplace/browser.readTab",
+      "category": "pages",
+      "permission": "browser:page:read",
+      "defaultEnabled": true,
+      "description": "Read the page in one tab, by one of five modes that return only what was asked. With no tab, the shown one. The tab is opened by itself when it is not loaded. Refs (a3) are good for actOnTab and openTabs links until the page changes.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 180000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "tab": {
+            "type": "string",
+            "pattern": "^t[0-9]+$",
+            "description": "A tab's handle, such as t4."
+          },
+          "mode": {
+            "enum": [
+              "outline",
+              "items",
+              "data",
+              "fields",
+              "text"
+            ],
+            "description": "outline: controls and headings in view, with refs (default). items: repeated blocks such as results, with refs and prices. data: what the page declares for machines (name, price, rating). fields: your own CSS selectors. text: readable text."
+          },
+          "find": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Only lines, rows or paragraphs containing this."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300
+          },
+          "scope": {
+            "enum": [
+              "view",
+              "page"
+            ],
+            "description": "outline of the part in view (default) or of the whole page."
+          },
+          "since": {
+            "enum": [
+              "last"
+            ],
+            "description": "outline: only what changed since the last read."
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "mode fields: name to CSS selector."
+          },
+          "list": {
+            "type": "string",
+            "description": "mode fields: selector of a repeated block; one row each."
+          },
+          "maxChars": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 20000,
+            "description": "mode text."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "What you are doing, in 3 to 6 words. The person sees it."
+          }
+        },
+        "required": [
+          "resourceId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/browser.readTabs",
+      "category": "pages",
+      "permission": "browser:page:read",
+      "defaultEnabled": true,
+      "description": "The same read over up to 16 tabs in one call: a row per tab. Use it instead of a loop of readTab, for example mode data to compare products.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 300000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "tabs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "pattern": "^t[0-9]+$",
+              "description": "A tab's handle, such as t4."
+            }
+          },
+          "mode": {
+            "enum": [
+              "outline",
+              "items",
+              "data",
+              "fields",
+              "text"
+            ],
+            "description": "outline: controls and headings in view, with refs (default). items: repeated blocks such as results, with refs and prices. data: what the page declares for machines (name, price, rating). fields: your own CSS selectors. text: readable text."
+          },
+          "find": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Only lines, rows or paragraphs containing this."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300
+          },
+          "scope": {
+            "enum": [
+              "view",
+              "page"
+            ],
+            "description": "outline of the part in view (default) or of the whole page."
+          },
+          "since": {
+            "enum": [
+              "last"
+            ],
+            "description": "outline: only what changed since the last read."
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "mode fields: name to CSS selector."
+          },
+          "list": {
+            "type": "string",
+            "description": "mode fields: selector of a repeated block; one row each."
+          },
+          "maxChars": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 20000,
+            "description": "mode text."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "What you are doing, in 3 to 6 words. The person sees it."
+          }
+        },
+        "required": [
+          "resourceId",
+          "tabs"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/browser.actOnTab",
+      "category": "pages",
+      "permission": "browser:page:write",
+      "defaultEnabled": true,
+      "description": "Up to 20 steps in one tab, then one read of it: act, wait and observe in one call. Steps stop at the first failure (error, done). Each step does one thing. Never fills a password, code or card field (needs_person).",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 600000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "tab": {
+            "type": "string",
+            "pattern": "^t[0-9]+$",
+            "description": "A tab's handle, such as t4."
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 2,
+              "additionalProperties": false,
+              "properties": {
+                "goto": {
+                  "type": "string",
+                  "description": "An http or https address, back, forward or reload."
+                },
+                "click": {
+                  "type": "string",
+                  "description": "A ref from the last read."
+                },
+                "hover": {
+                  "type": "string"
+                },
+                "fill": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "[ref, text]: sets the value."
+                },
+                "type": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "[ref, text]: types it, for fields that watch keys."
+                },
+                "press": {
+                  "type": "string",
+                  "description": "Enter, Tab, Escape, Backspace, Space, ArrowDown, PageDown, Home, End..."
+                },
+                "select": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "[ref, visible label]"
+                },
+                "check": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "[ref, true or false]"
+                },
+                "scroll": {
+                  "description": "top, bottom, pixels, or [ref, pixels]."
+                },
+                "wait": {
+                  "description": "settled, {for: selector}, {gone: selector} or {url: part}."
+                },
+                "confirm": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "description": "On a step that books, buys, sends, posts or deletes: one sentence of what will happen. The person answers it first."
+                }
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "outline",
+                  "items",
+                  "data",
+                  "fields",
+                  "text"
+                ],
+                "description": "outline: controls and headings in view, with refs (default). items: repeated blocks such as results, with refs and prices. data: what the page declares for machines (name, price, rating). fields: your own CSS selectors. text: readable text."
+              },
+              "find": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "Only lines, rows or paragraphs containing this."
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 300
+              },
+              "scope": {
+                "enum": [
+                  "view",
+                  "page"
+                ],
+                "description": "outline of the part in view (default) or of the whole page."
+              },
+              "since": {
+                "enum": [
+                  "last"
+                ],
+                "description": "outline: only what changed since the last read."
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "mode fields: name to CSS selector."
+              },
+              "list": {
+                "type": "string",
+                "description": "mode fields: selector of a repeated block; one row each."
+              },
+              "maxChars": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 20000,
+                "description": "mode text."
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "What you are doing, in 3 to 6 words. The person sees it."
+          }
+        },
+        "required": [
+          "resourceId",
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/browser.captureTab",
+      "category": "pages",
+      "permission": "browser:page:read",
+      "defaultEnabled": true,
+      "description": "Pictures of the visible part of up to 16 tabs, saved as JPEG files in the Browser's own folder. Answers paths, not pictures.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 300000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "tabs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "pattern": "^t[0-9]+$",
+              "description": "A tab's handle, such as t4."
+            }
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "What you are doing, in 3 to 6 words. The person sees it."
+          }
+        },
+        "required": [
+          "resourceId",
+          "tabs"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/browser.handOffTab",
+      "category": "pages",
+      "permission": "browser:tabs:write",
+      "defaultEnabled": true,
+      "description": "Show a tab to the person with a message and a Done button: for sign-in, a human check, a one-time code or a payment. End your turn after it; listTabs then says handOff done.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 30000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "tab": {
+            "type": "string",
+            "pattern": "^t[0-9]+$",
+            "description": "A tab's handle, such as t4."
+          },
+          "reason": {
+            "enum": [
+              "sign_in",
+              "human_check",
+              "code",
+              "payment",
+              "other"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "resourceId",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/browser.finishHandOff",
+      "category": "pages",
+      "permission": "browser:tabs:write",
+      "defaultEnabled": true,
+      "description": "For the Browser's own page: the person pressed Done.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 30000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "tabId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write",
+        "internal"
+      ]
     }
   ],
   "tools": [
     "@rightplace/browser.listTabs",
     "@rightplace/browser.openTabs",
-    "@rightplace/browser.closeTabs"
+    "@rightplace/browser.closeTabs",
+    "@rightplace/browser.readTab",
+    "@rightplace/browser.readTabs",
+    "@rightplace/browser.actOnTab",
+    "@rightplace/browser.captureTab",
+    "@rightplace/browser.handOffTab"
   ],
   "skills": [
+    {
+      "id": "browser-basics",
+      "title": "Work in a RightPlace Browser",
+      "description": "Read and operate websites in a Browser the person can see: which read mode to use, how to act in one call, and when to stop.",
+      "path": "skills/browser-basics.md",
+      "requires": [
+        {
+          "method": "@rightplace/browser.readTab",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/browser.actOnTab",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/browser.listTabs",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/browser.readTabs",
+          "critical": false
+        }
+      ]
+    },
     {
       "id": "collect-links-in-a-browser",
       "title": "Put several web addresses into one Browser as tabs",
@@ -639,6 +1276,86 @@
         {
           "method": "@rightplace/browser.closeTabs",
           "critical": false
+        }
+      ]
+    },
+    {
+      "id": "search-a-site-and-open-results",
+      "title": "Search a site and open the results as tabs",
+      "description": "Search a website, pick results by the person's criteria, and open them as tabs without copying addresses.",
+      "path": "skills/search-a-site-and-open-results.md",
+      "requires": [
+        {
+          "method": "@rightplace/browser.actOnTab",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/browser.openTabs",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "extract-and-compare-across-tabs",
+      "title": "Pull the same facts from many tabs and compare",
+      "description": "Compare products, places or offers that are open as tabs: price, condition, rating and more, in one table.",
+      "path": "skills/extract-and-compare-across-tabs.md",
+      "requires": [
+        {
+          "method": "@rightplace/browser.readTabs",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/browser.readTab",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "fill-and-submit-a-form",
+      "title": "Fill in a form and submit it",
+      "description": "Fill in and submit a form on a website: a booking, an enquiry, an order. The person confirms before it is sent.",
+      "path": "skills/fill-and-submit-a-form.md",
+      "requires": [
+        {
+          "method": "@rightplace/browser.actOnTab",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/browser.readTab",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/browser.captureTab",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "hand-off-to-the-person",
+      "title": "Hand a tab to the person",
+      "description": "When a site needs a sign-in, a human check, a one-time code or a payment, give the tab to the person and wait.",
+      "path": "skills/hand-off-to-the-person.md",
+      "requires": [
+        {
+          "method": "@rightplace/browser.handOffTab",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/browser.listTabs",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "keep-pictures-of-pages",
+      "title": "Keep pictures of pages in a document",
+      "description": "Take pictures of tabs and put them in a Docs document beside your findings.",
+      "path": "skills/keep-pictures-of-pages.md",
+      "requires": [
+        {
+          "method": "@rightplace/browser.captureTab",
+          "critical": true
         }
       ]
     }

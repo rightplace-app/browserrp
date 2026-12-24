@@ -6,17 +6,25 @@
 //! open. An open page re-reads after a `:write` method (`ctx.sdk.dataChanges`).
 
 mod address;
+mod pages;
 mod store;
 mod tabs;
 
 use rp_applet_guest::{Ctx, MethodError};
 use serde_json::Value;
+use pages::{act_on_tab, capture_tab, finish_hand_off, hand_off_tab, read_tab, read_tabs};
 use tabs::{close_tabs, list_tabs, load_tabs, open_tabs, save_tabs};
 
 rp_applet_guest::methods! {
     listTabs => list_tabs,
     openTabs => open_tabs,
     closeTabs => close_tabs,
+    readTab => read_tab,
+    readTabs => read_tabs,
+    actOnTab => act_on_tab,
+    captureTab => capture_tab,
+    handOffTab => hand_off_tab,
+    finishHandOff => finish_hand_off,
     loadTabs => load_tabs,
     saveTabs => save_tabs,
 }

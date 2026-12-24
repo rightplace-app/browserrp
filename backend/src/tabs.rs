@@ -6,6 +6,7 @@ use rp_applet_guest::MethodError;
 use serde_json::{json, Value};
 
 use crate::address::{has_sign_in, host_of, is_web_address, same_address};
+use crate::pages::{is_private, linked, live_ids};
 use crate::store::{read, read_or_first, start_address, with_lock, write, Saved, Tab, MAX_TABS};
 use crate::{resource_id, text, Host, MethodResult};
 
@@ -23,6 +24,7 @@ fn cut(value: &str, max: usize) -> String {
 pub fn list_tabs(ctx: Host, params: Value) -> MethodResult {
     let saved = read_or_first(ctx, resource_id(&params)?)?;
     let full = params.get("full").and_then(Value::as_bool).unwrap_or(false);
+    let live = live_ids(ctx);
     let tabs: Vec<Value> = saved
         .tabs
         .iter()
@@ -35,6 +37,12 @@ pub fn list_tabs(ctx: Host, params: Value) -> MethodResult {
                 "selected": tab.id == saved.active_id,
                 "by": if tab.by_agent { "agent" } else { "person" },
             });
+            if let Some(live) = &live {
+                row["live"] = json!(live.contains(&tab.id));
+            }
+            if let Some(hand_off) = &tab.hand_off {
+                row["handOff"] = json!(if hand_off.done { "done" } else { "waiting" });
+            }
             if full {
                 row["url"] = json!(tab.url);
             }
@@ -51,10 +59,23 @@ fn open_count(saved: &Saved) -> usize {
 
 pub fn open_tabs(ctx: Host, params: Value) -> MethodResult {
     let resource = resource_id(&params)?;
-    let entries = params.get("urls").and_then(Value::as_array).filter(|urls| !urls.is_empty());
-    let entries = entries.ok_or_else(|| MethodError::invalid("urls must name 1 to 32 addresses"))?;
-    if entries.len() > MAX_TABS {
-        return Err(MethodError::invalid("urls must name 1 to 32 addresses"));
+    if is_private(ctx) {
+        return Ok(private());
+    }
+    let from_links;
+    let entries = match (params.get("urls").and_then(Value::as_array), params.get("links").filter(|links| links.is_object())) {
+        (Some(urls), None) => urls,
+        (None, Some(links)) => match linked(ctx, &read_or_first(ctx, resource)?, links) {
+            Ok(urls) => {
+                from_links = urls;
+                &from_links
+            }
+            Err(answer) => return Ok(answer),
+        },
+        _ => return Err(MethodError::invalid("name either urls or links")),
+    };
+    if entries.is_empty() || entries.len() > MAX_TABS {
+        return Err(MethodError::invalid("name 1 to 32 addresses"));
     }
     let answer = with_lock(ctx, resource, || {
         let mut saved = read_or_first(ctx, resource)?;
@@ -74,6 +95,10 @@ pub fn open_tabs(ctx: Host, params: Value) -> MethodResult {
         "added": answer.added, "existing": answer.existing, "skipped": answer.skipped,
         "count": count, "limit": MAX_TABS,
     }))
+}
+
+fn private() -> Value {
+    json!({ "error": "private_session", "message": "Private browsing is on: agents do not work in it." })
 }
 
 #[derive(Default)]
@@ -130,6 +155,9 @@ pub fn close_tabs(ctx: Host, params: Value) -> MethodResult {
     let handles: Vec<&str> = params.get("tabs").and_then(Value::as_array).map(|tabs| tabs.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     if handles.is_empty() {
         return Err(MethodError::invalid("tabs must name at least one tab, such as t4"));
+    }
+    if is_private(ctx) {
+        return Ok(private());
     }
     let person_too = params.get("includePersonTabs").and_then(Value::as_bool).unwrap_or(false);
     let (closed, kept) = with_lock(ctx, resource, || {
@@ -219,13 +247,13 @@ fn keep_names(current: Saved, incoming: Saved) -> Saved {
     for tab in incoming.tabs {
         let known = current.tabs.iter().find(|known| known.id == tab.id);
         let handle = known.map_or_else(|| next.take_handle(), |known| known.handle.clone());
-        next.tabs.push(Tab { handle, by_agent: known.is_some_and(|known| known.by_agent), ..tab });
+        next.tabs.push(Tab { handle, by_agent: known.is_some_and(|known| known.by_agent), hand_off: known.and_then(|known| known.hand_off.clone()), ..tab });
     }
     next
 }
 
-/// The site is not named: an activity is read outside this Browser.
-fn log_activity(ctx: Host, title: &str) {
+/// Never an address or typed text: an activity is read outside this Browser.
+pub(crate) fn log_activity(ctx: Host, title: &str) {
     let _ = ctx.op("activity.log", json!({ "title": title }));
 }
 
@@ -237,7 +265,7 @@ mod tests {
         let mut saved = Saved { start: String::new(), ..Saved::default() };
         for (id, url, by_agent) in tabs {
             let handle = saved.take_handle();
-            saved.tabs.push(Tab { id: (*id).into(), url: url.map(str::to_owned), title: String::new(), handle, by_agent: *by_agent });
+            saved.tabs.push(Tab { id: (*id).into(), url: url.map(str::to_owned), title: String::new(), handle, by_agent: *by_agent, hand_off: None });
         }
         saved.active_id = saved.tabs[0].id.clone();
         saved
