@@ -7,10 +7,12 @@ import {
   decodeSharedTabs,
   decodeTabs,
   encodeTabs,
+  mergeSavedTabs,
   mergeSharedTabs,
   mountedSet,
   moveTabs,
   openSeedUrl,
+  openSeedUrls,
   openingTabs,
   selectSeedTab,
   selectTab,
@@ -281,5 +283,43 @@ describe("one browser shown in two panes", () => {
     expect(decodeSharedTabs([{ id: "x", url: "javascript:alert(1)", title: "" }])).toBeNull();
     expect(decodeSharedTabs("nope")).toBeNull();
     expect(decodeSharedTabs([a, b])).toEqual([a, b]);
+  });
+});
+
+describe("the saved list changed by somebody else", () => {
+  const a = tab("a", "https://a.example/", "A");
+  const b = tab("b", "https://b.example/", "B");
+  const c = tab("c", "https://c.example/", "C");
+  const mine = tab("mine", "https://mine.example/", "Mine");
+  const ids = (next: BrowserTabsState) => next.tabs.map((entry) => entry.id);
+
+  it("takes an agent's new tabs and keeps the shown tab", () => {
+    const next = mergeSavedTabs(state([a], "a"), new Set(["a"]), [a, b, c], new Set(["a"]));
+    expect(ids(next)).toEqual(["a", "b", "c"]);
+    expect(next.activeId).toBe("a");
+  });
+
+  it("keeps what was opened here since, beside its neighbour, and what was closed here closed", () => {
+    const next = mergeSavedTabs(state([a, mine], "mine"), new Set(["a", "b"]), [a, b, c], new Set(["mine"]));
+    expect(ids(next)).toEqual(["a", "mine", "c"]);
+    expect(next.activeId).toBe("mine");
+  });
+
+  it("closes what an agent closed, and fills an empty tab it filled", () => {
+    const next = mergeSavedTabs(state([tab("e", null), b], "e"), new Set(["e", "b"]), [tab("e", "https://e.example/")], new Set());
+    expect(next.tabs).toEqual([tab("e", "https://e.example/")]);
+  });
+
+  it("changes nothing when nothing changed", () => {
+    const before = state([a, b], "b");
+    expect(mergeSavedTabs(before, new Set(["a", "b"]), [a, b], new Set(["b"]))).toBe(before);
+  });
+});
+
+describe("a seed with several addresses", () => {
+  it("opens each as a tab and shows the first", () => {
+    const next = openSeedUrls(state([tab("e", null)]), ["https://a.example/", "nonsense", "https://b.example/"]);
+    expect(next.tabs.map((entry) => entry.url)).toEqual(["https://a.example/", "https://b.example/"]);
+    expect(next.activeId).toBe(next.tabs[0].id);
   });
 });

@@ -111,6 +111,21 @@ export function openSeedUrl(state: BrowserTabsState, url: string): BrowserTabsSt
   return addTab(state, url);
 }
 
+/** Opens the addresses a Workspace plan handed over: each becomes a tab, and the first of
+ *  them is shown. */
+export function openSeedUrls(state: BrowserTabsState, urls: unknown[]): BrowserTabsState {
+  let next = state;
+  let first: string | null = null;
+  for (const url of urls) {
+    if (!isWebAddress(url)) continue;
+    const opened = openSeedUrl(next, url);
+    if (opened === next) continue;
+    next = opened;
+    first ??= next.activeId;
+  }
+  return first === null ? state : { ...next, activeId: first };
+}
+
 export function addTab(state: BrowserTabsState, url: string | null, after: string = state.activeId): BrowserTabsState {
   if (state.tabs.length >= MAX_TABS) return state;
   const tab: BrowserTab = { id: newId(), url, title: "" };
@@ -267,4 +282,33 @@ export function mergeSharedTabs(
       return tab.id === before.id && tab.url === before.url && tab.title === before.title;
     });
   return same ? state : { tabs, activeId };
+}
+
+/**
+ * Takes the saved list after somebody else changed it (an agent, or another view that
+ * saved first). `base` is the tabs this view last knew to be saved: what was opened here
+ * since stays, and what was closed here since stays closed.
+ */
+export function mergeSavedTabs(
+  state: BrowserTabsState,
+  base: ReadonlySet<string>,
+  saved: BrowserTab[],
+  shownHere: ReadonlySet<string>,
+): BrowserTabsState {
+  const here = new Set(state.tabs.map((tab) => tab.id));
+  const savedIds = new Set(saved.map((tab) => tab.id));
+  const merged = shareTabs(saved.filter((tab) => here.has(tab.id) || !base.has(tab.id)));
+  state.tabs.forEach((tab, index) => {
+    if (savedIds.has(tab.id) || base.has(tab.id) || merged.length >= MAX_TABS) return;
+    // Beside the tab it stood after here.
+    const before = index > 0 ? merged.findIndex((candidate) => candidate.id === state.tabs[index - 1].id) : -1;
+    merged.splice(before >= 0 ? before + 1 : index === 0 ? 0 : merged.length, 0, { ...tab });
+  });
+  return mergeSharedTabs(state, merged, shownHere);
+}
+
+/** Whether two lists hold the same tabs, in the same order, with the same addresses. */
+export function sameTabs(a: BrowserTab[], b: BrowserTab[]): boolean {
+  return a.length === b.length
+    && a.every((tab, i) => tab.id === b[i].id && tab.url === b[i].url && tab.title === b[i].title);
 }

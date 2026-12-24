@@ -1,0 +1,35 @@
+//! `@rightplace/browser` methods in Rust (profile `portable-wasm-v1`).
+//!
+//! Design: rightplace-project `docs/proposals/2026-12-17-browser-agent-surface.md`.
+//! This module is the one owner of a Browser's saved tab list (decision D1): the page
+//! loads and saves through it, and an agent changes the list whether or not the page is
+//! open. An open page re-reads after a `:write` method (`ctx.sdk.dataChanges`).
+
+mod address;
+mod store;
+mod tabs;
+
+use rp_applet_guest::{Ctx, MethodError};
+use serde_json::Value;
+use tabs::{close_tabs, list_tabs, load_tabs, open_tabs, save_tabs};
+
+rp_applet_guest::methods! {
+    listTabs => list_tabs,
+    openTabs => open_tabs,
+    closeTabs => close_tabs,
+    loadTabs => load_tabs,
+    saveTabs => save_tabs,
+}
+
+pub(crate) type MethodResult = Result<Value, MethodError>;
+
+pub(crate) fn text<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
+    params.get(key).and_then(Value::as_str).filter(|value| !value.is_empty())
+}
+
+pub(crate) fn resource_id(params: &Value) -> Result<&str, MethodError> {
+    text(params, "resourceId").ok_or_else(|| MethodError::invalid("resourceId is required"))
+}
+
+/// The host a method runs on.
+pub(crate) type Host<'a> = &'a Ctx;

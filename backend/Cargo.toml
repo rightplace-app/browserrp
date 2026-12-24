@@ -1,0 +1,22 @@
+[package]
+name = "browser-methods"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Rust methods of @rightplace/browser (profile portable-wasm-v1, desktop-design.md §21)."
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rp-applet-guest = "0.1"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

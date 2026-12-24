@@ -11,7 +11,6 @@ import {
   hostOf,
   isToolTab,
   isWebAddress,
-  startAddress,
   toAddress,
   type SavedAddress,
 } from "./address.js";
@@ -33,11 +32,14 @@ import {
   decodeSharedTabs,
   decodeTabs,
   encodeTabs,
+  mergeSavedTabs,
   mergeSharedTabs,
   mountedSet,
   moveTabs,
   openSeedUrl,
+  openSeedUrls,
   openingTabs,
+  sameTabs,
   selectSeedTab,
   selectTab,
   shareTabs,
@@ -46,6 +48,7 @@ import {
   type FoundVisit,
   type SavedTabs,
 } from "./tabs.js";
+import { loadTabs, saveTabs } from "./tabStore.js";
 
 injectBrowserStyles();
 
@@ -135,6 +138,8 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const [loginOffer, setLoginOffer] = useState<{ tabId: string; offerId: string; site: string; kind: "new" | "changed" } | null>(null);
   const [addressBox, setAddressBox] = useState<{ mode: AddressBoxMode; initialText: string } | null>(null);
   const seedRef = useRef<Promise<unknown> | null>(null);
+  /** The saved list this page last took or wrote: its revision, and the tabs in it. */
+  const storedRef = useRef<{ rev: number; ids: ReadonlySet<string> }>({ rev: 0, ids: new Set() });
   /** This page showed sites in private mode: nothing of it is saved. */
   const privateRef = useRef(false);
 
@@ -152,18 +157,25 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       }
       try {
         // A tool tab, or a Resource with no start address, starts with an empty address field.
-        const start = isToolTab(resourceId) ? "" : startAddress(await ctx.sdk.resource?.getConfig(resourceId)) ?? "";
-        if (!live) return;
-        let savedTabsRaw: string | null | undefined = null;
+        let start = "";
+        let savedTabs: SavedTabs | null = null;
         let savedLast: SavedAddress | null = null;
-        try {
-          savedTabsRaw = await ctx.sdk.appletState?.get({ resourceId, scopeKey: scopedStateKey(resourceId, TABS_KEY) });
-        } catch {
-          // Without saved tabs the browser opens at its start address.
+        if (isToolTab(resourceId)) {
+          // A tool tab has no Resource, so no agent reaches it: its page alone keeps its tabs.
+          try {
+            savedTabs = decodeTabs(await ctx.sdk.appletState?.get({ resourceId, scopeKey: scopedStateKey(resourceId, TABS_KEY) }));
+          } catch {
+            // Without saved tabs the browser opens at its start address.
+          }
+        } else {
+          const stored = await loadTabs(ctx, resourceId);
+          start = stored.start;
+          savedTabs = stored.saved;
+          storedRef.current = { rev: stored.rev, ids: new Set(stored.saved?.tabs.map((tab) => tab.id)) };
         }
         if (!live) return;
         // The old single-address key is read only when there are no saved tabs.
-        if (savedTabsRaw == null) {
+        if (savedTabs === null) {
           try {
             savedLast = decodeSaved(await ctx.sdk.appletState?.get({ resourceId, scopeKey: LAST_ADDRESS_KEY }));
           } catch {
@@ -173,7 +185,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         void forgetOldHistory(ctx, resourceId);
         privateRef.current ||= await isPrivate(ctx);
         if (!live) return;
-        let initialState = openingTabs(start, decodeTabs(savedTabsRaw), savedLast);
+        let initialState = openingTabs(start, savedTabs, savedLast);
         // A page that opened this browser with a URL seed (for example a Docs link) shows it.
         if (seedRef.current === null) {
           seedRef.current = Promise.resolve(ctx.sdk.workspaces?.takeSeed?.() ?? null).catch(() => null);
@@ -191,6 +203,8 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           initialState = selected;
         } else if (seedUrl && isWebAddress(seedUrl)) {
           initialState = openSeedUrl(initialState, seedUrl);
+        } else if (Array.isArray((seed as { urls?: unknown } | null)?.urls)) {
+          initialState = openSeedUrls(initialState, (seed as { urls: unknown[] }).urls);
         }
         tabsStateRef.current = initialState;
         startRef.current = start;
@@ -206,8 +220,63 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     };
   }, [ctx, resourceId]);
 
+  const commitTabs = useCallback((updater: (state: BrowserTabsState) => BrowserTabsState): BrowserTabsState | null => {
+    const current = tabsStateRef.current;
+    if (!current) return null;
+    const next = updater(current);
+    if (next === current) return current;
+    tabsStateRef.current = next;
+    setTabsState(next);
+    setShown((prev) => {
+      if (prev.has(next.activeId)) return prev;
+      const copy = new Set(prev);
+      copy.add(next.activeId);
+      return copy;
+    });
+    return next;
+  }, []);
+
+  /** Takes the list somebody else saved: an agent, or another view of this browser. */
+  const takeSaved = useCallback(
+    (rev: number, saved: SavedTabs): BrowserTabsState | null => {
+      const { ids } = storedRef.current;
+      storedRef.current = { rev, ids: new Set(saved.tabs.map((tab) => tab.id)) };
+      return commitTabs((state) => mergeSavedTabs(state, ids, saved.tabs, mountedSet(state, shownRef.current)));
+    },
+    [commitTabs],
+  );
+
+  // An agent may open or close tabs while this page shows them.
+  const reloadRef = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => {
+    if (opening.state !== "ready" || !resourceId || isToolTab(resourceId)) return;
+    let live = true;
+    let off: (() => void) | undefined;
+    void ctx.sdk.dataChanges
+      ?.subscribe(() => {
+        reloadRef.current = reloadRef.current
+          .then(async () => {
+            // What a private page shows is not the saved list, and never becomes it.
+            if (!live || privateRef.current) return;
+            const stored = await loadTabs(ctx, resourceId);
+            if (!live || !stored.saved || stored.rev <= storedRef.current.rev) return;
+            takeSaved(stored.rev, stored.saved);
+          })
+          .catch(() => {});
+      })
+      .then((release: () => void) => {
+        if (live) off = release;
+        else release();
+      });
+    return () => {
+      live = false;
+      off?.();
+    };
+  }, [ctx, opening.state, resourceId, takeSaved]);
+
   // Save the whole saved-tabs value a little after it settles, and when the page goes.
   const pendingTabs = useRef<{ timer: number; value: SavedTabs } | null>(null);
+  const savingRef = useRef<Promise<void>>(Promise.resolve());
   const writeTabs = useCallback(
     (value: SavedTabs) => {
       const pending = pendingTabs.current;
@@ -215,17 +284,32 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         window.clearTimeout(pending.timer);
         pendingTabs.current = null;
       }
-      void (async () => {
+      // One save at a time: each names the revision the one before it left.
+      savingRef.current = savingRef.current.then(async () => {
         // A page that showed sites in private mode saves nothing, also after the mode is
         // turned off: some of its tabs were opened in it.
         privateRef.current ||= await isPrivate(ctx);
         if (privateRef.current) return;
-        await ctx.sdk.appletState?.set({
-          resourceId, scopeKey: scopedStateKey(resourceId, TABS_KEY), valueJson: encodeTabs(value),
-        });
-      })().catch(() => {});
+        if (isToolTab(resourceId)) {
+          await ctx.sdk.appletState?.set({
+            resourceId, scopeKey: scopedStateKey(resourceId, TABS_KEY), valueJson: encodeTabs(value),
+          });
+          return;
+        }
+        let next = value;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const answer = await saveTabs(ctx, resourceId, storedRef.current.rev, next);
+          if (!answer.conflict) {
+            storedRef.current = { rev: answer.rev, ids: new Set(next.tabs.map((tab) => tab.id)) };
+            return;
+          }
+          const merged = takeSaved(answer.rev, answer.saved);
+          if (!merged || sameTabs(merged.tabs, answer.saved.tabs)) return;
+          next = { start: next.start, tabs: merged.tabs, activeId: merged.activeId };
+        }
+      }).catch(() => {});
     },
-    [ctx, resourceId],
+    [ctx, resourceId, takeSaved],
   );
   const flushTabs = useCallback(() => {
     const pending = pendingTabs.current;
@@ -252,22 +336,6 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     },
     [sdk],
   );
-
-  const commitTabs = useCallback((updater: (state: BrowserTabsState) => BrowserTabsState): BrowserTabsState | null => {
-    const current = tabsStateRef.current;
-    if (!current) return null;
-    const next = updater(current);
-    if (next === current) return current;
-    tabsStateRef.current = next;
-    setTabsState(next);
-    setShown((prev) => {
-      if (prev.has(next.activeId)) return prev;
-      const copy = new Set(prev);
-      copy.add(next.activeId);
-      return copy;
-    });
-    return next;
-  }, []);
 
   const activeHandle = useCallback((): TabHandle | null => {
     const current = tabsStateRef.current;

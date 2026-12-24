@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "runtime": "browser",
+  "runtime": "portable",
   "id": "@rightplace/browser",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.20",
@@ -16,7 +16,7 @@
   "color": "#0ea5e9",
   "category": "Core",
   "description": "A web browser inside a project. Its website tabs live in the left sidebar with an address box in the page and come back when you return.",
-  "agent_instruction": "Shows websites inside RightPlace for the user. It has no methods: an agent cannot read or drive the page through this Applet.",
+  "agent_instruction": "A web browser the person sees, with website tabs. When you have two or more addresses for the person, put them in one Browser with openTabs instead of listing links in chat (skill collect-links-in-a-browser).",
   "published": true,
   "availableAsUtil": {
     "pathSegment": "web",
@@ -32,12 +32,617 @@
     "applet:state",
     "resources:read",
     "external:open",
-    "places:write"
+    "places:write",
+    "browser:tabs:read",
+    "browser:tabs:write",
+    "browser:tabs:save",
+    "storage:kv",
+    "events:emit"
   ],
-  "categories": [],
-  "methods": [],
-  "tools": [],
-  "skills": [],
+  "categories": [
+    {
+      "id": "tabs",
+      "label": "Tabs"
+    }
+  ],
+  "methods": [
+    {
+      "name": "@rightplace/browser.listTabs",
+      "category": "tabs",
+      "permission": "browser:tabs:read",
+      "defaultEnabled": true,
+      "description": "The tabs of one Browser, in order: a short handle (t1), the host, the title, whether it is the shown tab, and who opened it. full adds the whole address.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 30000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "full": {
+            "type": "boolean",
+            "description": "Also give the whole address and title."
+          }
+        },
+        "required": [
+          "resourceId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "tabs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tab": {
+                  "type": "string"
+                },
+                "host": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "selected": {
+                  "type": "boolean"
+                },
+                "by": {
+                  "enum": [
+                    "agent",
+                    "person"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "tab",
+                "host",
+                "title",
+                "selected",
+                "by"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "count",
+          "limit",
+          "tabs"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/browser.openTabs",
+      "category": "tabs",
+      "permission": "browser:tabs:write",
+      "defaultEnabled": true,
+      "description": "Put several web addresses into one Browser as tabs, in order. No site is loaded until the person looks at its tab. An address already open is reported, not opened twice; at 32 tabs the rest is skipped. Works while the Browser is closed.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 30000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "urls": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "description": "http or https addresses, best first. An object adds a short title.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "resourceId",
+          "urls"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tab": {
+                  "type": "string"
+                },
+                "host": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tab",
+                "host"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "existing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tab": {
+                  "type": "string"
+                },
+                "host": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tab",
+                "host"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "reason": {
+                  "enum": [
+                    "not_http",
+                    "carries_a_password",
+                    "limit"
+                  ]
+                }
+              },
+              "required": [
+                "url",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "count": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added",
+          "existing",
+          "skipped",
+          "count",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/browser.closeTabs",
+      "category": "tabs",
+      "permission": "browser:tabs:write",
+      "defaultEnabled": true,
+      "description": "Close tabs of one Browser by handle. A tab the person opened stays unless includePersonTabs is true; set that only when the person asked for it.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 30000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "tabs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 2
+            },
+            "description": "Handles from listTabs, such as t4."
+          },
+          "includePersonTabs": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "resourceId",
+          "tabs"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tab": {
+                  "type": "string"
+                },
+                "reason": {
+                  "enum": [
+                    "opened_by_person",
+                    "not_found"
+                  ]
+                }
+              },
+              "required": [
+                "tab",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "closed",
+          "kept"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/browser.loadTabs",
+      "category": "tabs",
+      "permission": "browser:tabs:read",
+      "defaultEnabled": true,
+      "description": "For the Browser's own page: the saved tab list with its revision.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 30000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          }
+        },
+        "required": [
+          "resourceId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string"
+          },
+          "saved": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "rev": {
+                    "type": "integer"
+                  },
+                  "nextHandle": {
+                    "type": "integer"
+                  },
+                  "start": {
+                    "type": "string"
+                  },
+                  "activeId": {
+                    "type": "string"
+                  },
+                  "tabs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "handle": {
+                          "type": "string"
+                        },
+                        "by": {
+                          "enum": [
+                            "agent",
+                            "person"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "url",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "rev",
+                  "start",
+                  "activeId",
+                  "tabs"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "start",
+          "saved"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only",
+        "internal"
+      ]
+    },
+    {
+      "name": "@rightplace/browser.saveTabs",
+      "category": "tabs",
+      "permission": "browser:tabs:save",
+      "defaultEnabled": true,
+      "description": "For the Browser's own page: save the tab list, unless it changed since baseRev.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 30000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "baseRev": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "start": {
+            "type": "string"
+          },
+          "activeId": {
+            "type": "string"
+          },
+          "tabs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "url",
+                "title"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "resourceId",
+          "baseRev",
+          "start",
+          "tabs",
+          "activeId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "conflict": {
+            "type": "boolean"
+          },
+          "rev": {
+            "type": "integer"
+          },
+          "saved": {
+            "type": "object",
+            "properties": {
+              "rev": {
+                "type": "integer"
+              },
+              "nextHandle": {
+                "type": "integer"
+              },
+              "start": {
+                "type": "string"
+              },
+              "activeId": {
+                "type": "string"
+              },
+              "tabs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "handle": {
+                      "type": "string"
+                    },
+                    "by": {
+                      "enum": [
+                        "agent",
+                        "person"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "url",
+                    "title"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "rev",
+              "start",
+              "activeId",
+              "tabs"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "conflict",
+          "rev"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write",
+        "internal"
+      ]
+    }
+  ],
+  "tools": [
+    "@rightplace/browser.listTabs",
+    "@rightplace/browser.openTabs",
+    "@rightplace/browser.closeTabs"
+  ],
+  "skills": [
+    {
+      "id": "collect-links-in-a-browser",
+      "title": "Put several web addresses into one Browser as tabs",
+      "description": "When you have two or more web addresses for the person (research results, candidates, sources), open them as tabs of one Browser instead of listing links in chat.",
+      "path": "skills/collect-links-in-a-browser.md",
+      "requires": [
+        {
+          "method": "@rightplace/browser.openTabs",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/browser.listTabs",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/browser.closeTabs",
+          "critical": false
+        }
+      ]
+    }
+  ],
   "events": {
     "publishes": [],
     "subscribes": []
@@ -57,5 +662,9 @@
   "frontend": {
     "entry": "dist/index.js",
     "mount": "mount"
+  },
+  "portable": {
+    "profile": "portable-wasm-v1",
+    "methodsEntry": "dist/methods.wasm"
   }
 }
