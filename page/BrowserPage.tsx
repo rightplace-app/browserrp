@@ -742,9 +742,13 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   useEffect(() => {
     void ctx.sdk.workspaces?.setFooter?.(activeHost ? { label: activeHost } : null)?.catch(() => {});
   }, [ctx, activeHost]);
-  const activeTitle = activeTab ? activeTab.title || hostOf(activeTab.url ?? "") : "";
+  const pageTitle = activeTab ? activeTab.title || hostOf(activeTab.url ?? "") : "";
+  // An empty tab keeps the browser's own name, but not the name of the page before it.
+  const namedAfterPage = useRef(false);
+  const activeTitle = pageTitle || (activeTab?.url === null && namedAfterPage.current ? "New tab" : "");
   useEffect(() => {
     if (!activeTitle) return;
+    namedAfterPage.current = true;
     let live = true;
     void (async () => {
       // RightPlace saves a tab's name with the Workspace, so a private page must not name it.
