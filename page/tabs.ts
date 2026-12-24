@@ -37,6 +37,23 @@ export interface FoundVisit {
   title: string;
   /** When it was last visited: RFC 3339, UTC. */
   visitedAt?: string;
+  /** The site's icon as a `data:image/…` address, when RightPlace keeps one. */
+  icon?: string | null;
+}
+
+/** The kept icons by site (host and port), from the visits RightPlace answered. */
+export function iconsOf(...lists: FoundVisit[][]): Map<string, string> {
+  const icons = new Map<string, string>();
+  for (const visit of lists.flat()) {
+    const site = siteOf(visit.url);
+    if (site && visit.icon?.startsWith("data:image/") && !icons.has(site)) icons.set(site, visit.icon);
+  }
+  return icons;
+}
+
+/** `localhost:4331` and `localhost:3600` are two sites. */
+export function siteOf(url: string): string {
+  return isWebAddress(url) ? new URL(url).host : "";
 }
 
 export interface BrowserSuggestion {

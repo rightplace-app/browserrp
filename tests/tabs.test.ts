@@ -17,6 +17,7 @@ import {
   selectSeedTab,
   selectTab,
   shareTabs,
+  iconsOf,
   recentSites,
   suggest,
   whenVisited,
@@ -321,5 +322,21 @@ describe("a seed with several addresses", () => {
     const next = openSeedUrls(state([tab("e", null)]), ["https://a.example/", "nonsense", "https://b.example/"]);
     expect(next.tabs.map((entry) => entry.url)).toEqual(["https://a.example/", "https://b.example/"]);
     expect(next.activeId).toBe(next.tabs[0].id);
+  });
+});
+
+describe("iconsOf", () => {
+  it("keeps one icon for each site, and two local servers apart", () => {
+    const icons = iconsOf(
+      [
+        { url: "http://localhost:4331/a", title: "", icon: "data:image/png;base64,A" },
+        { url: "http://localhost:3600/", title: "", icon: null },
+      ],
+      [
+        { url: "https://github.com/x", title: "", icon: "data:image/png;base64,G" },
+        { url: "https://evil.example/", title: "", icon: "https://evil.example/track.png" },
+      ],
+    );
+    expect([...icons]).toEqual([["localhost:4331", "data:image/png;base64,A"], ["github.com", "data:image/png;base64,G"]]);
   });
 });

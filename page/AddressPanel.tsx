@@ -3,7 +3,7 @@ import { Search } from "lucide-react";
 import { Favicon } from "@rightplace/ui";
 import { displayAddress, hostOf, isSearch, siteName, toAddress } from "./address.js";
 import { injectBrowserStyles } from "./browserStyles.js";
-import { recentSites, suggest, whenVisited, type BrowserTab, type FoundVisit } from "./tabs.js";
+import { iconsOf, recentSites, siteOf, suggest, whenVisited, type BrowserTab, type FoundVisit } from "./tabs.js";
 
 injectBrowserStyles();
 
@@ -36,6 +36,14 @@ interface Row {
   typed?: "search" | "open";
   openTab?: boolean;
   when?: string;
+}
+
+/** The icon RightPlace keeps for the site; without one, what the page can find itself. */
+function SiteIcon({ url, icons }: { url: string; icons: Map<string, string> }) {
+  const icon = icons.get(siteOf(url));
+  return icon
+    ? <img src={icon} alt="" width={16} height={16} className="comp-browser-applet__site-icon shrink-0 rounded-sm" />
+    : <Favicon url={url} size={16} lookup="site" />;
 }
 
 /**
@@ -95,6 +103,7 @@ export default function AddressPanel({
   }, [focus, focusKey]);
 
   const sites = useMemo(() => recentSites(recent), [recent]);
+  const icons = useMemo(() => iconsOf(recent, found.visits), [found, recent]);
 
   const rows = useMemo<Row[]>(() => {
     if (!query) {
@@ -204,7 +213,7 @@ export default function AddressPanel({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onChoose({ type: "url", url: site.url })}
             >
-              <Favicon url={site.url} size={16} lookup="site" />
+              <SiteIcon url={site.url} icons={icons} />
               <span className="comp-browser-applet__site-name">{siteName(site.host)}</span>
             </button>
           ))}
@@ -237,7 +246,7 @@ export default function AddressPanel({
               {row.typed === "search" ? (
                 <Search size={16} className="shrink-0 opacity-70" aria-hidden />
               ) : (
-                <Favicon url={row.url} size={16} lookup="site" />
+                <SiteIcon url={row.url} icons={icons} />
               )}
               <span className="comp-browser-applet__suggestion-title">{row.title}</span>
               <span className="comp-browser-applet__suggestion-address">
