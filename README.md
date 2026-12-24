@@ -8,13 +8,23 @@ Applet id: `@rightplace/browser`. Resource type: `rightplace.browser.page`.
 
 ## How it works
 
-The Applet is a page only: a toolbar (back, forward, reload or stop, address) over one web view.
-It has no backend, no methods and no tools.
+The page (`page/`) is a set of website tabs over native web views, with an address panel. The
+backend (`backend/`, Rust) keeps the saved list of tabs and holds the tools with which agents work:
+
+| Tools | What they do |
+| --- | --- |
+| `listTabs`, `openTabs`, `closeTabs` | The saved tabs, whether the page is open or not |
+| `readTab`, `readTabs`, `captureTab` | Read or picture pages, after the person allows it once per browser |
+| `actOnTab` | Click, type and move around, after the person allows it once per site |
+| `handOffTab` | Give a tab to the person: a sign-in, a code, a payment |
+
+How agents use them is in `skills/`. Password, code and card fields are neither read nor filled.
 
 The web page is not drawn by the Applet. The Applet asks RightPlace for a view over an element of
 its page (`ctx.sdk.browserView`, through `BrowserView` from `@rightplace/ui`), and RightPlace
 places a native view there, inside the Applet's own area. The Applet is told the address, the
-title and the loading state of its view. It cannot read or change the site. Any Applet can use
+title and the loading state of its view. The page cannot read or change the site; the tools do that
+through RightPlace (`browserView.*` operations), which asks the person. Any Applet can use
 the same calls with the scopes `browser:create`, `browser:navigate` and `browser:control`;
 see `apps/rightplace-applet-sdk/API.md` ("`ctx.sdk.browserView`") in `rightplace-project`.
 
@@ -36,8 +46,8 @@ In-app layout: `page/` holds the page (`index.tsx` exports `mount`), built by Ri
 
 ## What it keeps
 
-Website tabs and the selected tab per Resource or tool tab, in the Applet's own state (`applet:state`),
-under `tabs:<resourceId>`; nothing while RightPlace's browser session of this Applet is in private
+The website tabs and the selected one: of a Resource in its own storage, kept by the backend (key
+`tabs`); of a tool tab in the Applet's state (`applet:state`), under `tabs:<id>`; nothing while RightPlace's browser session of this Applet is in private
 mode. Its RightPlace tab is then named "Private browsing", because that name is saved too. The old `last-address` value is read only when no tabs were saved. Changing the Resource's
 address in its settings makes the browser open there again with one tab.
 
