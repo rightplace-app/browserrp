@@ -15,7 +15,9 @@ import {
   selectSeedTab,
   selectTab,
   shareTabs,
+  recentSites,
   suggest,
+  whenVisited,
   type BrowserTab,
   type BrowserTabsState,
   type FoundVisit,
@@ -206,6 +208,30 @@ describe("suggestions", () => {
   it("shows the visits alone for an empty text, and only web addresses", () => {
     const results = suggest("", [tab("t1", "https://a.example/")], [visit("https://a.example/"), visit("javascript:alert(1)")]);
     expect(results.map((entry) => entry.url)).toEqual(["https://a.example/"]);
+  });
+});
+
+describe("the address panel before anything is typed", () => {
+  it("names each site once, last visited first, at its front page", () => {
+    const visits = [
+      "https://www.a.example/x?y=1", "https://a.example/z", "http://localhost:10033/wp-login.php",
+      "javascript:alert(1)", "https://b.example/",
+    ].map((url) => ({ url, title: "" }));
+    expect(recentSites(visits)).toEqual([
+      { url: "https://www.a.example/", host: "a.example" },
+      { url: "http://localhost:10033/", host: "localhost:10033" },
+      { url: "https://b.example/", host: "b.example" },
+    ]);
+    expect(recentSites(visits, 1)).toHaveLength(1);
+  });
+
+  it("says how long ago a visit was", () => {
+    const now = 1_000_000_000_000;
+    const ago = (minutes: number) => whenVisited(new Date(now - minutes * 60_000).toISOString(), now);
+    expect([ago(0), ago(5), ago(125), ago(24 * 60), ago(72 * 60)]).toEqual([
+      "Just now", "5 min ago", "2 hr ago", "Yesterday", "3 days ago",
+    ]);
+    expect(whenVisited(undefined, now)).toBe("");
   });
 });
 

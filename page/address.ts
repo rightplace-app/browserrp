@@ -35,6 +35,11 @@ export function toAddress(input: unknown): string | null {
   return SEARCH_URL + encodeURIComponent(text);
 }
 
+/** True for an address `toAddress` made by searching for the text. */
+export function isSearch(address: string): boolean {
+  return address.startsWith(SEARCH_URL);
+}
+
 /**
  * True when the page was opened as a tool of a project, not for a Resource: the
  * host mounts a tool tab with an id of its own that begins with `tool:`.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AppWindow, Copy, ExternalLink, KeyRound, Plus, RotateCw, Search, X } from "lucide-react";
+import { AppWindow, Copy, ExternalLink, KeyRound, Plus, RotateCw, X } from "lucide-react";
 import { Button, type BrowserViewEventLike } from "@rightplace/ui";
 import {
   useSidebarHost,
@@ -16,6 +16,7 @@ import {
   type SavedAddress,
 } from "./address.js";
 import AddressBox, { type AddressBoxChoice, type AddressBoxMode } from "./AddressBox.js";
+import AddressPanel from "./AddressPanel.js";
 import { injectBrowserStyles } from "./browserStyles.js";
 import { buildBrowserSidebarModel } from "./browser-host-sidebar.js";
 
@@ -243,7 +244,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const findVisits = useCallback(
     async (text: string): Promise<FoundVisit[]> => {
       try {
-        return (await sdk?.suggest?.({ text, limit: 13 })) ?? [];
+        return (await sdk?.suggest?.({ text, limit: text ? 13 : 20 })) ?? [];
       } catch {
         // An older RightPlace keeps no history for Applets: open tabs are still suggested.
         return [];
@@ -345,9 +346,15 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     };
   }, []);
 
+  // An empty tab is the address panel itself: asking for an address puts the keyboard there.
+  const [newTabFocus, setNewTabFocus] = useState(0);
   const openAddressBox = useCallback((mode: AddressBoxMode) => {
     const current = tabsStateRef.current;
     if (!current) return;
+    if (current.tabs.some((tab) => tab.id === current.activeId && tab.url === null)) {
+      setNewTabFocus((key) => key + 1);
+      return;
+    }
     if (mode === "new" && current.tabs.length >= MAX_TABS) return;
     // The keyboard may be in the site: bring it back to this page first.
     handlesRef.current.get(current.activeId)?.blur();
@@ -905,21 +912,23 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
             />
           ))}
         {activeTab && activeTab.url === null && (
-          <div className="comp-browser-applet__empty absolute inset-0 flex items-center justify-center bg-background p-6">
-            <Button
-              className="comp-browser-applet__empty-action"
-              variant="outline"
-              onClick={() => openAddressBox("current")}
-            >
-              <Search />
-              <span className="comp-browser-applet__empty-line">Search or type an address</span>
-            </Button>
+          <div className="comp-browser-applet__new-tab">
+            <div className="comp-browser-applet__new-tab-card">
+              <AddressPanel
+                key={activeTab.id}
+                initialText=""
+                tabs={tabs}
+                findVisits={findVisits}
+                focus={tabVisible && addressBox === null}
+                focusKey={newTabFocus}
+                onChoose={(choice) => handleAddressChoice("current", choice)}
+              />
+            </div>
           </div>
         )}
       </div>
       {addressBox && (
         <AddressBox
-          mode={addressBox.mode}
           initialText={addressBox.initialText}
           tabs={tabs}
           findVisits={findVisits}

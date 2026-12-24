@@ -1,5 +1,6 @@
 // Browser tabs and address suggestions: pure state and rules. No React or SDK imports.
 import {
+  hostOf,
   isWebAddress,
   openingAddress,
   type SavedAddress,
@@ -34,6 +35,8 @@ export interface BrowserTabsState {
 export interface FoundVisit {
   url: string;
   title: string;
+  /** When it was last visited: RFC 3339, UTC. */
+  visitedAt?: string;
 }
 
 export interface BrowserSuggestion {
@@ -180,6 +183,38 @@ export function suggest(query: string, tabs: BrowserTab[], visits: FoundVisit[])
       kind: "history", id: `history:${visit.url}`, url: visit.url, title: visit.title,
     }));
   return [...openTabs, ...history];
+}
+
+export interface RecentSite {
+  /** The site's front page. */
+  url: string;
+  /** Its host, without `www.`. */
+  host: string;
+}
+
+/** The sites of the last visits, each once, the last visited first. */
+export function recentSites(visits: FoundVisit[], max = 5): RecentSite[] {
+  const sites = new Map<string, RecentSite>();
+  for (const visit of visits) {
+    if (sites.size >= max) break;
+    if (!isWebAddress(visit.url)) continue;
+    const host = hostOf(visit.url).replace(/^www\./, "");
+    if (host && !sites.has(host)) sites.set(host, { url: `${new URL(visit.url).origin}/`, host });
+  }
+  return [...sites.values()];
+}
+
+/** How long ago a visit was, in a word or two; empty when RightPlace gave no time. */
+export function whenVisited(visitedAt: string | undefined, now: number): string {
+  const at = Date.parse(visitedAt ?? "");
+  if (Number.isNaN(at)) return "";
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "Yesterday" : `${days} days ago`;
 }
 
 /** The tab a seed names, when it is one of this browser's own tabs: it becomes the
