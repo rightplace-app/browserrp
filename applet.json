@@ -1237,8 +1237,8 @@
   "skills": [
     {
       "id": "browser-basics",
-      "title": "Work in a RightPlace Browser",
-      "description": "Read and operate websites in a Browser the person can see: which read mode to use, how to act in one call, and when to stop.",
+      "title": "Look at and click around a website",
+      "description": "Opens a web page in a browser you can watch, reads what is on it, and clicks, types or moves through it. Use for \"check the price on this page\", \"go to this site and open the pricing tab\", \"what does that website say about returns?\".",
       "path": "skills/browser-basics.md",
       "requires": [
         {
@@ -1261,8 +1261,8 @@
     },
     {
       "id": "collect-links-in-a-browser",
-      "title": "Put several web addresses into one Browser as tabs",
-      "description": "When you have two or more web addresses for the person (research results, candidates, sources), open them as tabs of one Browser instead of listing links in chat.",
+      "title": "Open several web addresses as browser tabs",
+      "description": "Puts research results, candidates or sources into one browser as tabs instead of listing links in chat. Use for \"open these five articles for me\", \"show me the hotels you found\", \"put those product pages in tabs\".",
       "path": "skills/collect-links-in-a-browser.md",
       "requires": [
         {
@@ -1281,8 +1281,8 @@
     },
     {
       "id": "search-a-site-and-open-results",
-      "title": "Search a site and open the results as tabs",
-      "description": "Search a website, pick results by the person's criteria, and open them as tabs without copying addresses.",
+      "title": "Search a website and open the best matches",
+      "description": "Runs a search on a shop or listing site, picks results that fit your criteria and opens them as tabs. Use for \"find used road bikes under 500\", \"search that shop for standing desks\", \"look up flats on that site and open the good ones\".",
       "path": "skills/search-a-site-and-open-results.md",
       "requires": [
         {
@@ -1297,8 +1297,8 @@
     },
     {
       "id": "extract-and-compare-across-tabs",
-      "title": "Pull the same facts from many tabs and compare",
-      "description": "Compare products, places or offers that are open as tabs: price, condition, rating and more, in one table.",
+      "title": "Compare products or offers across open tabs",
+      "description": "Reads the same facts, such as price, rating and delivery cost, from many open web pages and lines them up in a table. Use for \"which of these laptops is cheapest?\", \"compare the listings I have open\", \"make a table of these apartments\".",
       "path": "skills/extract-and-compare-across-tabs.md",
       "requires": [
         {
@@ -1313,8 +1313,8 @@
     },
     {
       "id": "fill-and-submit-a-form",
-      "title": "Fill in a form and submit it",
-      "description": "Fill in and submit a form on a website: a booking, an enquiry, an order. The person confirms before it is sent.",
+      "title": "Fill in and send a website form",
+      "description": "Completes a form on a website, such as a booking, enquiry or order, and you confirm before it is sent. Use for \"book a table for two on Friday\", \"send them a contact enquiry\", \"place the order for me\".",
       "path": "skills/fill-and-submit-a-form.md",
       "requires": [
         {
@@ -1333,8 +1333,8 @@
     },
     {
       "id": "hand-off-to-the-person",
-      "title": "Hand a tab to the person",
-      "description": "When a site needs a sign-in, a human check, a one-time code or a payment, give the tab to the person and wait.",
+      "title": "Let me sign in or pay myself",
+      "description": "Passes a web page back to you when it needs a login, a robot check, a one-time code or a payment, then carries on afterwards. Use for \"I'll log in myself\", \"the site wants a verification code\", \"let me enter my card\".",
       "path": "skills/hand-off-to-the-person.md",
       "requires": [
         {
@@ -1349,8 +1349,8 @@
     },
     {
       "id": "keep-pictures-of-pages",
-      "title": "Keep pictures of pages in a document",
-      "description": "Take pictures of tabs and put them in a Docs document beside your findings.",
+      "title": "Screenshot web pages into a document",
+      "description": "Takes pictures of pages open in the browser and places them in a Docs document next to the notes. Use for \"screenshot these sites into my notes\", \"save how this page looks today\", \"add pictures of the competitors to the report\".",
       "path": "skills/keep-pictures-of-pages.md",
       "requires": [
         {
