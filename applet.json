@@ -22,6 +22,23 @@
     "pathSegment": "web",
     "label": "Browser"
   },
+  "tabs": [
+    {
+      "id": "content",
+      "label": "Browse"
+    },
+    {
+      "id": "agent"
+    },
+    {
+      "id": "settings"
+    },
+    {
+      "id": "browser",
+      "label": "Browser",
+      "mountApplet": true
+    }
+  ],
   "resourceTypes": [
     "rightplace.browser.page"
   ],
@@ -40,7 +57,8 @@
     "events:emit",
     "browser:page:read",
     "browser:page:act",
-    "browser:page:write"
+    "browser:page:write",
+    "navigation:write"
   ],
   "categories": [
     {
