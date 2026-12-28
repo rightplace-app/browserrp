@@ -17,6 +17,7 @@ backend (`backend/`, Rust) keeps the saved list of tabs and holds the tools with
 | `readTab`, `readTabs`, `captureTab` | Read or picture pages, after the person allows it once per browser |
 | `actOnTab` | Click, type and move around, after the person allows it once per site |
 | `handOffTab` | Give a tab to the person: a sign-in, a code, a payment |
+| `listNotes`, `addNote`, `replyToNote`, `resolveNote` | The notes on pages (Page Notes). Deleting one is left to the person |
 
 How agents use them is in `skills/`. Password, code and card fields are neither read nor filled.
 
@@ -39,6 +40,7 @@ In-app layout: `page/` holds the page (`index.tsx` exports `mount`), built by Ri
 | `page/BrowserPage.tsx` | Tab ownership, saving, sidebar actions, keyboard and fallback toolbar |
 | `page/TabView.tsx` | One website tab's view and notices |
 | `page/BrowserSettings.tsx` | The "Browser" section in the settings window: buttons that open RightPlace's own windows |
+| `page/notes/` | Page Notes: the widget in the right panel, the pins on a page, the link between both |
 | `page/AddressBox.tsx` | The centred address box and its suggestions |
 | `page/browser-host-sidebar.ts` | The pure sidebar model builder |
 | `page/tabs.ts` | Pure tab state and suggestions |
@@ -55,6 +57,10 @@ address in its settings makes the browser open there again with one tab.
 The history is RightPlace's (Settings, Browser, Built-in Browser Sessions). The address box asks
 `ctx.sdk.browserView.suggest` for it. Versions before 0.4.0 kept a history of their own under
 `history:<resourceId>`; it is emptied when the browser opens.
+
+Page Notes are in two databases of the Resource: `notes` (the notes and their replies) and `device` (of this
+computer only: which mentions it already told the person of). An address is kept without its fragment and
+without tracking or secret-looking parameters. A Browser tab with no Resource keeps no notes.
 
 ## Not here yet
 

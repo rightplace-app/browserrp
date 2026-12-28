@@ -1929,6 +1929,30 @@
           "critical": true
         }
       ]
+    },
+    {
+      "id": "notes-on-a-page",
+      "title": "Read and leave notes on web pages",
+      "description": "Reads the notes people left on a website in the browser, answers them, marks them as done, or leaves new ones for the others. Use for \"what did they write on this page\", \"go through the page notes\", \"leave a note here for Mina\".",
+      "path": "skills/notes-on-a-page.md",
+      "requires": [
+        {
+          "method": "@rightplace/browser.listNotes",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/browser.addNote",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/browser.replyToNote",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/browser.resolveNote",
+          "critical": false
+        }
+      ]
     }
   ],
   "events": {
