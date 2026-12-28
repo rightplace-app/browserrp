@@ -21,9 +21,11 @@ export interface PageNote {
   resolvedAt: number | null;
   resolvedBy: NoteAuthor | null;
   replies: NoteReply[];
+  /** The address that opens the Browser at this note. */
+  link: string;
 }
-/** `page`: the asked address, as notes name it. */
-export interface NoteList { page: string | null; notes: PageNote[] }
+/** `page`: the asked address, as notes name it. `me`: the account of who reads. */
+export interface NoteList { page: string | null; me?: string | null; notes: PageNote[] }
 
 export const NOTES_CHANGED = "@rightplace/browser.updated";
 

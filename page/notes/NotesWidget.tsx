@@ -1,11 +1,12 @@
 // "Page Notes": the Browser's global widget, in the app's right panel (180 to 450 px). It follows the website that is shown
 // beside it: a Browser page in this window says what it shows (`link.ts`), and the widget reads that Browser's notes.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Check, ChevronLeft, MessageSquarePlus, RotateCcw, Trash2 } from "lucide-react";
-import { Button, ConfirmProvider, PersonAvatar, SegmentedToggle, useConfirm } from "@rightplace/ui";
-import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import { Bot, Check, ChevronLeft, MessageSquarePlus, RotateCcw, Trash2 } from "lucide-react";
+import { Avatar, Button, ConfirmProvider, Favicon, PersonAvatar, SegmentedToggle, Switch, useConfirm } from "@rightplace/ui";
+import { useSharedSetting, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { hostOf } from "../address.js";
 import { NOTES_CHANGED, notesOf, type NoteAnchor, type NoteAuthor, type NoteList, type PageNote } from "./api.js";
+import { handedNote, NOTE_OFFERS } from "./handed.js";
 import { NOTES_TOPIC, readFromPage, type FromWidget, type Here, type NotePerson } from "./link.js";
 import { NoteField } from "./NoteField.js";
 import { pieces, preview } from "./noteText.js";
@@ -39,6 +40,8 @@ interface Link {
   /** What the page told last: a pressed pin, or the pins it did not find. */
   pressed: { id: string } | null;
   missing: ReadonlySet<string>;
+  /** Small pictures by account; "me" is the person at this computer. */
+  faces: ReadonlyMap<string, string>;
   pick(): Promise<NoteAnchor | null>;
   cancelPick(): void;
 }
@@ -48,6 +51,7 @@ function useHere(ctx: AppletCtx): Link {
   const [shown, setShown] = useState<Here | null>(null);
   const [pressed, setPressed] = useState<{ id: string } | null>(null);
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
+  const [faces, setFaces] = useState<ReadonlyMap<string, string>>(new Map());
   const now = useRef(shown);
   now.current = shown;
   const picking = useRef<((anchor: NoteAnchor | null) => void) | null>(null);
@@ -62,13 +66,16 @@ function useHere(ctx: AppletCtx): Link {
       if (told.kind === "here") {
         const { kind: _, ...next } = told;
         if (now.current?.from !== next.from || now.current.url !== next.url) { setMissing(new Set()); endPick(null); }
+        // The next message can come before this is drawn.
+        now.current = next;
         setShown(next);
         return;
       }
       if (told.from !== now.current?.from) return;
-      if (told.kind === "gone") { setShown(null); endPick(null); }
+      if (told.kind === "gone") { now.current = null; setShown(null); endPick(null); }
       else if (told.kind === "picked") endPick(told.anchor);
       else if (told.kind === "pressed") setPressed({ id: told.id });
+      else if (told.kind === "face") setFaces((known) => (known.get(told.who) === told.picture ? known : new Map(known).set(told.who, told.picture)));
       else setMissing(new Set(told.ids));
     });
     say({ kind: "hello" });
@@ -85,7 +92,7 @@ function useHere(ctx: AppletCtx): Link {
     if (now.current) say({ kind: "cancelPick", to: now.current.from });
     endPick(null);
   }, [say, endPick]);
-  return { shown, say, pressed, missing, pick, cancelPick };
+  return { shown, say, pressed, missing, faces, pick, cancelPick };
 }
 
 /** The notes of one Browser, kept current. `null`: not read yet. */
@@ -143,21 +150,26 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
   const page = useNotes(ctx, here.resourceId, here.url);
   const all = useNotes(ctx, here.resourceId, null);
   const shownList = scope === "page" ? page : all;
-  const { say, pressed, missing } = link;
+  const { say, pressed, missing, faces } = link;
+  // Whether the pins stand on the page: this person's own choice, the same in every window.
+  const [pinsShown, setPinsShown] = useSharedSetting(ctx, { appletId: "@rightplace/browser", name: "note-pins", fallback: true, parse: (raw) => raw !== false });
+  const me = page.list?.me ?? all.list?.me ?? null;
 
   const onPage = page.list?.notes;
   const pins = useMemo(() => (onPage ?? []).flatMap((note) =>
     note.anchor && note.resolvedAt === null ? [{ id: note.id, anchor: note.anchor, label: String(note.number).slice(0, 3) }] : []).slice(0, 200), [onPage]);
   useEffect(() => {
-    if (onPage) say({ kind: "pins", to: here.from, url: here.url, pins, hot: open });
-  }, [say, here.from, here.url, onPage, pins, open]);
+    if (onPage) say({ kind: "pins", to: here.from, url: here.url, pins: pinsShown ? pins : [], hot: pinsShown ? open : null });
+  }, [say, here.from, here.url, onPage, pins, pinsShown, open]);
   useEffect(() => { if (pressed) { setScope("page"); setOpen(pressed.id); setAdding(null); } }, [pressed]);
 
   const note = open === null ? undefined : (onPage?.find((one) => one.id === open) ?? all.list?.notes.find((one) => one.id === open));
   const nameOf = (who: NoteAuthor) => {
+    if (who.kind !== "user") return who.name;
     const known = here.people.find((one) => one.accountId === who.accountId);
-    return who.kind === "user" && known?.me ? "You" : known && who.kind === "user" ? known.name : who.name;
+    return known?.me || (me !== null && who.accountId === me) ? "You" : known?.name ?? who.name;
   };
+  const face = (who: NoteAuthor, size: number) => <Face ctx={ctx} who={who} mine={me !== null && who.accountId === me} faces={faces} size={size} />;
   const after = () => Promise.all([page.reload(), all.reload()]);
   const act = async (work: () => Promise<unknown>) => {
     setProblem(null);
@@ -172,9 +184,10 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
     setChoosing(false);
     if (anchor) setAdding({ anchor, url, title });
   };
+  const aboutPage = () => { link.cancelPick(); setAdding({ anchor: null, url: here.url, title: here.title }); };
   const show = (one: PageNote) => {
     setOpen(one.id);
-    if (onPage?.some((each) => each.id === one.id)) say({ kind: "show", to: here.from, id: one.id });
+    if (onPage?.some((each) => each.id === one.id)) { if (pinsShown) say({ kind: "show", to: here.from, id: one.id }); }
     else say({ kind: "go", to: here.from, url: one.page });
   };
   const remove = async (id: string, what: string) => {
@@ -202,6 +215,7 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
             onSend={async (body) => {
               const { id } = await page.calls.addNote({ page: adding.url, title: adding.title, anchor: adding.anchor, body });
               setAdding(null);
+              if (!pinsShown) void setPinsShown(true);
               setScope("page");
               setOpen(id);
               await after();
@@ -229,9 +243,9 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
           {note.anchor?.text && <p className="comp-page-notes__quote">{note.anchor.text}</p>}
           {missing.has(note.id) && <p className="comp-page-notes__small">This part is not on the page any more.</p>}
           {isResolved && <p className="comp-page-notes__small">Resolved{note.resolvedBy ? ` by ${nameOf(note.resolvedBy)}` : ""}</p>}
-          <Said ctx={ctx} author={note.author} name={nameOf(note.author)} at={note.createdAt} body={note.body} people={here.people} />
+          <Said ctx={ctx} face={face(note.author, 26)} author={note.author} name={nameOf(note.author)} at={note.createdAt} body={note.body} people={here.people} />
           {note.replies.map((reply) => (
-            <Said key={reply.id} ctx={ctx} author={reply.author} name={nameOf(reply.author)} at={reply.createdAt} body={reply.body} people={here.people}
+            <Said key={reply.id} ctx={ctx} face={face(reply.author, 26)} author={reply.author} name={nameOf(reply.author)} at={reply.createdAt} body={reply.body} people={here.people}
               onDelete={here.canWrite ? () => void remove(reply.id, "reply") : undefined} />
           ))}
           {here.canWrite && (
@@ -246,47 +260,82 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
   const listed = shownList.list?.notes.filter((one) => (one.resolvedAt !== null) === resolved);
   return (
     <>
-      {top(hostOf(here.url) || "Page Notes", undefined, here.canWrite && !choosing && (
-        <button type="button" className="comp-page-notes__tool" aria-label="Add a note" title="Add a note" onClick={() => void choose()}><MessageSquarePlus size={16} aria-hidden /></button>
-      ))}
-      {choosing ? (
+      <header className="comp-page-notes__bar comp-page-notes__site" title={here.url}>
+        <span className="comp-page-notes__site-icon">{here.icon ? <img src={here.icon} alt="" width={16} height={16} /> : <Favicon url={here.url} size={16} lookup="site" />}</span>
+        <span className="comp-page-notes__title">{here.title || hostOf(here.url) || "Page Notes"}</span>
+      </header>
+      {here.canWrite && (choosing ? (
         <div className="comp-page-notes__choosing" role="status">
-          <span>Click a part of the page.</span>
+          <span className="comp-page-notes__choosing-text">Click a part of the page to put a note on it.</span>
+          <Button variant="outline" size="sm" onClick={aboutPage}>Whole page</Button>
           <Button variant="outline" size="sm" onClick={link.cancelPick}>Cancel</Button>
         </div>
       ) : (
-        <div className="comp-page-notes__filters">
-          <SegmentedToggle value={scope} onChange={(value: Scope) => setScope(value)} options={[{ value: "page", label: "This page" }, { value: "all", label: "All pages" }]} />
-          <button type="button" className={`comp-page-notes__resolved${resolved ? " comp-page-notes__resolved--on" : ""}`} aria-pressed={resolved} onClick={() => setResolved((on) => !on)}>Resolved</button>
+        <div className="comp-page-notes__start">
+          <Button className="comp-page-notes__add" size="lg" onClick={() => void choose()}><MessageSquarePlus size={18} aria-hidden />Add note</Button>
         </div>
+      ))}
+      <div className="comp-page-notes__filters">
+        <SegmentedToggle value={scope} onChange={(value: Scope) => setScope(value)} options={[{ value: "page", label: "This page" }, { value: "all", label: "All pages" }]} />
+        <button type="button" className={`comp-page-notes__resolved${resolved ? " comp-page-notes__resolved--on" : ""}`} aria-pressed={resolved} onClick={() => setResolved((on) => !on)}>Resolved</button>
+      </div>
+      {here.marks && (
+        <label className="comp-page-notes__pins">
+          <span>Show on the page</span>
+          <Switch checked={pinsShown} onCheckedChange={(on: boolean) => void setPinsShown(on)} aria-label="Show notes on the page" />
+        </label>
       )}
       <div className="comp-page-notes__body">
         {alert}
         {!listed ? (shownList.failed ? <p className="comp-page-notes__empty">The notes could not be read. Trying again.</p> : <Lines />)
           : listed.length === 0 ? <p className="comp-page-notes__empty">{resolved ? "No resolved notes" : scope === "page" ? "No notes on this page yet" : "No notes yet"}</p>
           : listed.map((one) => (
-            <button key={one.id} type="button" className="comp-page-notes__row" onClick={() => show(one)}
-              data-rp-id={one.id} data-rp-type="browser.note" data-rp-label={preview(one.body).slice(0, 120)} data-rp-source={here.resourceId}>
-              <span className="comp-page-notes__pin" aria-hidden>{one.number}</span>
-              <span className="comp-page-notes__row-text">
-                <span className="comp-page-notes__row-head"><b>{nameOf(one.author)}</b><Time at={one.createdAt} /></span>
-                <span className="comp-page-notes__row-body">{preview(one.body)}</span>
-                <span className="comp-page-notes__small">
-                  {[scope === "all" && (one.title || hostOf(one.page)), one.replies.length > 0 && `${one.replies.length} ${one.replies.length === 1 ? "reply" : "replies"}`,
-                    scope === "page" && missing.has(one.id) && "Not on the page any more"].filter(Boolean).join(" · ")}
-                </span>
-              </span>
-            </button>
+            <Row key={one.id} ctx={ctx} note={one} resourceId={here.resourceId} name={nameOf(one.author)} face={face(one.author, 28)} onOpen={() => show(one)}
+              more={[scope === "all" && (one.title || hostOf(one.page)), one.replies.length > 0 && `${one.replies.length} ${one.replies.length === 1 ? "reply" : "replies"}`,
+                scope === "page" && missing.has(one.id) && "Not on the page any more"].filter(Boolean).join(" · ")} />
           ))}
       </div>
     </>
   );
 }
 
-function Said({ ctx, author, name, at, body, people, onDelete }: { ctx: AppletCtx; author: NoteAuthor; name: string; at: number; body: string; people: readonly NotePerson[]; onDelete?(): void }) {
+/** A note in the list. It can be dragged onto another Applet. */
+function Row({ ctx, note, resourceId, name, face, more, onOpen }: { ctx: AppletCtx; note: PageNote; resourceId: string; name: string; face: ReactNode; more: string; onOpen(): void }) {
+  const row = useRef<HTMLButtonElement>(null);
+  const latest = useRef(note);
+  latest.current = note;
+  useEffect(() => {
+    if (!row.current) return;
+    return ctx.sdk.dataTypes?.source?.(row.current, {
+      label: () => preview(latest.current.body).slice(0, 60),
+      get: (wants) => handedNote(latest.current, resourceId, wants),
+    });
+  }, [ctx, resourceId]);
+  return (
+    <button ref={row} type="button" className="comp-page-notes__row" onClick={onOpen} data-rp-data={NOTE_OFFERS}
+      data-rp-id={note.id} data-rp-type="browser.note" data-rp-label={preview(note.body).slice(0, 120)} data-rp-source={resourceId}>
+      {face}
+      <span className="comp-page-notes__row-text">
+        <span className="comp-page-notes__row-head"><b>{name}</b><Time at={note.createdAt} /><span className="comp-page-notes__pin" aria-label={`Note ${note.number}`}>{note.number}</span></span>
+        <span className="comp-page-notes__row-body">{preview(note.body)}</span>
+        {more && <span className="comp-page-notes__small">{more}</span>}
+      </span>
+    </button>
+  );
+}
+
+/** Who wrote it. An agent has its own mark, never its person's picture. */
+function Face({ ctx, who, mine, faces, size }: { ctx: AppletCtx; who: NoteAuthor; mine: boolean; faces: ReadonlyMap<string, string>; size: number }) {
+  if (who.kind === "agent") return <span className="comp-page-notes__robot" style={{ width: size, height: size }} aria-hidden><Bot size={Math.round(size * 0.6)} /></span>;
+  const picture = (mine ? faces.get("me") : undefined) ?? faces.get(who.accountId ?? "");
+  if (mine && !picture) return <PersonAvatar ctx={ctx} person="me" size={size} />;
+  return <Avatar name={who.name} src={picture} size={size} />;
+}
+
+function Said({ ctx, face, author, name, at, body, people, onDelete }: { ctx: AppletCtx; face: ReactNode; author: NoteAuthor; name: string; at: number; body: string; people: readonly NotePerson[]; onDelete?(): void }) {
   return (
     <article className="comp-page-notes__said">
-      <PersonAvatar ctx={ctx} person={{ accountId: author.accountId, name: author.name }} size={22} />
+      {face}
       <div className="comp-page-notes__said-text">
         <div className="comp-page-notes__row-head">
           <b>{name}</b>{author.kind === "agent" && <span className="comp-page-notes__agent">Agent</span>}<Time at={at} />

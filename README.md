@@ -70,6 +70,10 @@ Page Notes are in two databases of the Resource: `notes` (the notes and their re
 computer only: which mentions it already told the person of). An address is kept without its fragment and
 without tracking or secret-looking parameters. A Browser tab with no Resource keeps no notes.
 
+A note is also a data type, `@rightplace/browser:page-note` (`applet.json` `dataTypes`): a row of the list can be dragged
+onto an Applet that takes it, or takes Markdown. Its value says where the note is; `link` opens the Browser at it, and
+RightPlace shows a card for such a link (`linkCard`).
+
 ## Not here yet
 
 Find in page, zoom, bookmarks and the inspector. Each needs a call RightPlace does not offer to

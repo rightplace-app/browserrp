@@ -12,6 +12,8 @@ export interface Here {
   resourceId: string;
   url: string;
   title: string;
+  /** The website's icon as a `data:` address, when RightPlace keeps one. */
+  icon: string | null;
   /** Pins can be drawn and a part can be chosen in this view. */
   marks: boolean;
   /** The person may write in this Browser. */
@@ -24,6 +26,8 @@ export interface Pin { id: string; anchor: NoteAnchor; label: string }
 export type FromPage =
   | ({ kind: "here" } & Here)
   | { kind: "gone"; from: string }
+  /** Somebody's small picture: `who` is their account, or "me" for the person at this computer. */
+  | { kind: "face"; from: string; who: string; picture: string }
   | { kind: "picked"; from: string; anchor: NoteAnchor | null }
   | { kind: "pressed"; from: string; id: string }
   | { kind: "missing"; from: string; ids: string[] };
@@ -37,6 +41,9 @@ export type FromWidget =
   | { kind: "go"; to: string; url: string };
 
 const text = (value: unknown, most = 8192): string | null => (typeof value === "string" && value.length <= most ? value : null);
+/** A small picture; one that is larger does not fit in a message beside the rest. */
+export const picture = (value: unknown): string | null =>
+  typeof value === "string" && value.length <= 40_000 && /^data:image\/[a-z.+-]+;base64,[A-Za-z0-9+/]+=*$/.test(value) ? value : null;
 const share = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1;
 
 export function readAnchor(value: unknown): NoteAnchor | null {
@@ -61,9 +68,13 @@ export function readFromPage(value: unknown): FromPage | null {
         const { accountId, name, me } = (one ?? {}) as Record<string, unknown>;
         return text(accountId, 200) && text(name, 200) ? [{ accountId: accountId as string, name: name as string, me: me === true }] : [];
       });
-      return { kind: "here", from, resourceId, url, title, marks: said.marks === true, canWrite: said.canWrite === true, people };
+      return { kind: "here", from, resourceId, url, title, icon: picture(said.icon), marks: said.marks === true, canWrite: said.canWrite === true, people };
     }
     case "gone": return { kind: "gone", from };
+    case "face": {
+      const [who, drawn] = [text(said.who, 200), picture(said.picture)];
+      return who && drawn ? { kind: "face", from, who, picture: drawn } : null;
+    }
     case "picked": return { kind: "picked", from, anchor: readAnchor(said.anchor) };
     case "pressed": { const id = text(said.id, 100); return id ? { kind: "pressed", from, id } : null; }
     case "missing": return { kind: "missing", from, ids: list(said.ids, 200).filter((id): id is string => !!text(id, 100)) };

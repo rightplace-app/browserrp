@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { PageNote } from "../page/notes/api.js";
+import { handedNote, NOTE_TYPE } from "../page/notes/handed.js";
 import { readFromPage, readFromWidget } from "../page/notes/link.js";
 import { asked, choices, pieces, preview, stored, tokenFor } from "../page/notes/noteText.js";
 
@@ -32,7 +34,7 @@ describe("what the page and the widget tell each other", () => {
   const anchor = { path: "#a", text: "A", tag: "p", x: 0, y: 1 };
   it("reads what fits", () => {
     expect(readFromPage({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", marks: true, canWrite: true, people: [{ accountId: "b", name: "Ben" }, { name: 3 }] }))
-      .toEqual({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", marks: true, canWrite: true, people: [{ accountId: "b", name: "Ben", me: false }] });
+      .toEqual({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", icon: null, marks: true, canWrite: true, people: [{ accountId: "b", name: "Ben", me: false }] });
     expect(readFromWidget({ kind: "pins", to: "v", url: "https://a/", pins: [{ id: "n", anchor, label: "1" }, { id: "x", anchor: { ...anchor, x: 9 }, label: "2" }], hot: null }, "v"))
       .toEqual({ kind: "pins", to: "v", url: "https://a/", pins: [{ id: "n", anchor, label: "1" }], hot: null });
   });
@@ -40,5 +42,27 @@ describe("what the page and the widget tell each other", () => {
     for (const wrong of [null, 1, {}, { kind: "here", from: "v" }, { kind: "open", from: "v" }]) expect(readFromPage(wrong)).toBeNull();
     expect(readFromWidget({ kind: "pick", to: "other" }, "v")).toBeNull();
     expect(readFromWidget({ kind: "go", to: "v", url: "javascript:alert(1)" }, "v")).toBeNull();
+  });
+});
+
+describe("a note handed to another Applet", () => {
+  const note: PageNote = {
+    id: "n1", page: "https://desk.example/chairs", title: "Chairs [new]", anchor: { path: "#buy", text: "Buy  now", tag: "a", x: 0, y: 0 }, number: 2,
+    body: "[@Ben](mention:user/ben) is this the price?", author: { kind: "user", accountId: "ann", name: "Ann" }, createdAt: 1, editedAt: null, resolvedAt: null, resolvedBy: null, replies: [],
+    link: "https://rightplace.app/open#/resource/b?item=note:n1",
+  };
+  it("goes as a note, as Markdown with a way back, or as the page's address", () => {
+    const { items, resourceId, title } = handedNote(note, "b", { types: [], markdown: true });
+    expect([resourceId, title, items[0].type]).toEqual(["b", "Chairs [new]", NOTE_TYPE]);
+    expect(items[0].value).toEqual({ resourceId: "b", noteId: "n1", link: note.link, page: note.page, title: "Chairs [new]", text: "@Ben is this the price?" });
+    expect(items[0].markdown).toBe(`> Buy now\n\n@Ben is this the price?\n\n[Note 2 on Chairs \\[new\\]](${note.link}) · [${note.page}](${note.page})`);
+    expect(handedNote(note, "b", { types: ["@rightplace/core:url"], markdown: false }).items.map((one) => one.value)).toEqual([note.page]);
+    expect(handedNote(note, "b", { types: ["@rightplace/core:text"], markdown: false }).items).toEqual([]);
+  });
+
+  it("sends only a real small picture between page and widget", () => {
+    const face = (picture: unknown) => readFromPage({ kind: "face", from: "p", who: "ann", picture });
+    expect(face("data:image/png;base64,aGk=")).toEqual({ kind: "face", from: "p", who: "ann", picture: "data:image/png;base64,aGk=" });
+    expect([face("https://x.example/me.png"), face("data:text/html;base64,aGk="), face(`data:image/png;base64,${"a".repeat(40_000)}`)]).toEqual([null, null, null]);
   });
 });

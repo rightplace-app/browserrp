@@ -8,7 +8,7 @@
 use rp_applet_guest::{caller, uuid_v4, MethodError};
 use serde_json::{json, Value};
 
-use crate::address::note_page;
+use crate::address::{host_of, note_page};
 use crate::db::{self, batch, now, query, DEVICE, NOTES};
 use crate::store::with_lock;
 use crate::{resource_id, text, Host, MethodResult};
@@ -86,8 +86,42 @@ fn changed(ctx: Host, resource: &str) {
     let _ = ctx.op("eventEmit", json!({ "name": "@rightplace/browser.updated", "payload": { "resourceId": resource } }));
 }
 
-pub fn list_notes(ctx: Host, params: Value) -> MethodResult {
+/// Where a note is: its Browser opens at it.
+fn link(resource: &str, note: &str) -> String {
+    format!("https://rightplace.app/open#/resource/{resource}?item=note:{note}")
+}
+
+/// What a link to a note shows on hover. Null: the note is gone, or the link names something else.
+pub fn link_card(ctx: Host, params: Value) -> MethodResult {
     resource_id(&params)?;
+    let Some(id) = text(&params, "item").and_then(|item| item.strip_prefix("note:")) else { return Ok(Value::Null) };
+    db::open(ctx)?;
+    let rows = query(
+        ctx,
+        NOTES,
+        "SELECT notes.*, (SELECT count(*) FROM note_replies r WHERE r.note_id = notes.id) AS replies FROM notes WHERE id = ?1",
+        json!([id]),
+    )?;
+    let Some(row) = rows.first() else { return Ok(Value::Null) };
+    let page = row["page"].as_str().unwrap_or_default();
+    let title = row["title"].as_str().filter(|title| !title.is_empty()).map_or_else(|| host_of(page), |title| cut(title, 200));
+    let mut facts = vec![
+        json!({ "label": "By", "value": shown_author(row, "author")["name"] }),
+        json!({ "label": "Page", "value": host_of(page) }),
+    ];
+    if row["replies"].as_i64() > Some(0) {
+        facts.push(json!({ "label": "Replies", "value": row["replies"].to_string() }));
+    }
+    let resolved = !row["resolved_at"].is_null();
+    Ok(json!({
+        "title": title, "kind": "Page note", "facts": facts,
+        "status": { "label": if resolved { "Resolved" } else { "Open" }, "tone": if resolved { "success" } else { "info" } },
+        "text": cut(&words(row["body"].as_str().unwrap_or_default()), 400),
+    }))
+}
+
+pub fn list_notes(ctx: Host, params: Value) -> MethodResult {
+    let resource = resource_id(&params)?;
     let page = match text(&params, "page") {
         Some(address) => Some(note_page(address).ok_or_else(|| MethodError::invalid("page is not a web address"))?),
         None => None,
@@ -116,10 +150,12 @@ pub fn list_notes(ctx: Host, params: Value) -> MethodResult {
             "id": row["id"], "page": row["page"], "title": row["title"], "number": row["number"], "anchor": anchor,
             "body": row["body"], "author": shown_author(row, "author"), "createdAt": row["created_at"], "editedAt": row["edited_at"],
             "resolvedAt": row["resolved_at"], "resolvedBy": if row["resolved_at"].is_null() { Value::Null } else { shown_author(row, "resolved_by") },
-            "replies": own,
+            "replies": own, "link": link(resource, row["id"].as_str().unwrap_or_default()),
         })
     };
-    Ok(json!({ "page": page, "notes": rows.iter().map(note).collect::<Vec<_>>() }))
+    // Whose notes are the reader's own: a widget is not told who is at this computer.
+    let me = caller().and_then(|who| who.account_id);
+    Ok(json!({ "page": page, "me": me, "notes": rows.iter().map(note).collect::<Vec<_>>() }))
 }
 
 pub fn add_note(ctx: Host, params: Value) -> MethodResult {

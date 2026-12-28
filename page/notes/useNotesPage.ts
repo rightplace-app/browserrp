@@ -1,9 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { BrowserViewEventLike, BrowserViewSdkLike } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
-import { usePeople } from "../people.js";
+import { hostOf } from "../address.js";
+import { usePeople, useSmallPictures } from "../people.js";
+import { iconsOf, siteOf, type FoundVisit } from "../tabs.js";
 import type { NoteAnchor } from "./api.js";
-import { NOTES_TOPIC, readFromWidget, type FromPage, type Pin } from "./link.js";
+import { NOTES_TOPIC, picture, readFromWidget, type FromPage, type Pin } from "./link.js";
 
 interface Marks {
   set(args: { viewId: string; marks: Pin[]; hot?: string }): Promise<void>;
@@ -44,15 +46,35 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   const { enabled, resourceId, viewId, url, title, loading } = shown;
   const canWrite = (ctx as { resource?: { access?: string } }).resource?.access !== "read";
 
+  // The icon RightPlace keeps for the site, from its history: it is there once the page was loaded.
+  const site = url ? siteOf(url) : "";
+  const [icon, setIcon] = useState<string | null>(null);
+  useEffect(() => {
+    if (!enabled || !url || loading) return;
+    let live = true;
+    const ask = (sdk as { suggest?(args: { text: string; limit: number }): Promise<FoundVisit[]> } | undefined)?.suggest;
+    void ask?.({ text: hostOf(url), limit: 20 }).then((visits) => { if (live) setIcon(picture(iconsOf(visits).get(site))); }, () => {});
+    return () => { live = false; };
+  }, [enabled, loading, sdk, site]);
+  useEffect(() => setIcon(null), [site]);
+
+  // The widget belongs to no Resource, so RightPlace does not tell it who these people are.
+  const own = me?.picture ?? null;
+  const pictured = useMemo(() => people.flatMap((one) => (one.picture ? [{ who: one.accountId, from: one.picture }] : [])).slice(0, 50).concat(own ? [{ who: "me", from: own }] : []), [people, own]);
+  const small = useSmallPictures(pictured.map((one) => one.from));
+  const faces = pictured.flatMap(({ who, from: source }) => { const drawn = picture(small.get(source)); return drawn ? [{ who, picture: drawn }] : []; });
+  const facesKey = faces.map((one) => `${one.who}:${one.picture.length}`).join();
+
   const say = useRef<(message: FromPage) => void>(() => {});
   say.current = (message) => views?.post(NOTES_TOPIC, message);
   const tell = useRef(() => {});
   tell.current = () => {
     if (!enabled || !url) return;
     say.current({
-      kind: "here", from: from.current, resourceId, url, title, marks: !!marksOf(sdk) && !!viewId, canWrite,
+      kind: "here", from: from.current, resourceId, url, title, icon, marks: !!marksOf(sdk) && !!viewId, canWrite,
       people: people.slice(0, 200).map((one) => ({ accountId: one.accountId, name: one.name, me: one.accountId === me?.accountId })),
     });
+    for (const face of faces) say.current({ kind: "face", from: from.current, ...face });
   };
   const draw = useRef(() => {});
   draw.current = () => {
@@ -65,7 +87,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   useEffect(() => {
     if (!enabled || !url) return;
     tell.current();
-  }, [enabled, resourceId, viewId, url, title, canWrite, people, me]);
+  }, [enabled, resourceId, viewId, url, title, icon, canWrite, people, me, facesKey]);
   useEffect(() => {
     if (!enabled) return;
     const id = from.current;

@@ -77,3 +77,22 @@ fn a_mention_is_told_once_to_the_one_who_is_named() {
     as_person("ben", "Ben");
     assert_eq!((told(&ctx), told(&ctx)), (4, 0), "five in ten minutes");
 }
+
+#[test]
+fn a_link_to_a_note_shows_what_it_says() {
+    let (ctx, _) = host();
+    as_person("ann", "Ann");
+    let id = add(&ctx, "[@Ben](mention:user/ben) look at this");
+    let found = listed(&ctx, PAGE);
+    assert_eq!((&found["me"], &found["notes"][0]["link"]), (&json!("ann"), &json!(format!("https://rightplace.app/open#/resource/b?item=note:{id}"))));
+    let card = |item: String| link_card(&ctx, json!({ "resourceId": "b", "item": item })).unwrap();
+    let shown = card(format!("note:{id}"));
+    assert_eq!((&shown["title"], &shown["status"]["label"], &shown["text"]), (&json!("Chairs"), &json!("Open"), &json!("@Ben look at this")));
+    assert_eq!(shown["facts"].as_array().unwrap().len(), 2);
+    reply_to_note(&ctx, json!({ "resourceId": "b", "noteId": id, "body": "Yes" })).unwrap();
+    resolve_note(&ctx, json!({ "resourceId": "b", "noteId": id })).unwrap();
+    let shown = card(format!("note:{id}"));
+    assert_eq!((&shown["status"]["label"], &shown["facts"][2]["value"]), (&json!("Resolved"), &json!("1")));
+    assert_eq!(card("note:none".into()), Value::Null);
+    assert_eq!(card("task:1".into()), Value::Null);
+}

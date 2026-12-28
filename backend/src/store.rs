@@ -397,7 +397,7 @@ pub fn write(ctx: Host, resource_id: &str, saved: &mut Saved) -> Result<(), Meth
                 rows.sort_by(|a, b| (a.position, &a.id).cmp(&(b.position, &b.id)));
                 saved.rows = rows;
                 saved.seen = mark_rows(&saved.rows);
-                let _ = ctx.op("eventEmit", json!({ "event": "@rightplace/browser.updated", "payload": { "resourceId": resource_id } }));
+                let _ = ctx.op("eventEmit", json!({ "name": "@rightplace/browser.updated", "payload": { "resourceId": resource_id } }));
             }
             Err(error) if may_only_look(&error) && !must => {}
             Err(error) => return Err(error),
