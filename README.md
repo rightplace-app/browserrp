@@ -38,6 +38,7 @@ In-app layout: `page/` holds the page (`index.tsx` exports `mount`), built by Ri
 | --- | --- |
 | `page/BrowserPage.tsx` | Tab ownership, saving, sidebar actions, keyboard and fallback toolbar |
 | `page/TabView.tsx` | One website tab's view and notices |
+| `page/BrowserSettings.tsx` | The "Browser" section in the settings window: buttons that open RightPlace's own windows |
 | `page/AddressBox.tsx` | The centred address box and its suggestions |
 | `page/browser-host-sidebar.ts` | The pure sidebar model builder |
 | `page/tabs.ts` | Pure tab state and suggestions |
