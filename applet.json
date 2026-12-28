@@ -2029,7 +2029,7 @@
       "resourceTypes": [
         "rightplace.browser.page"
       ],
-      "intervalMs": 60000,
+      "intervalMs": 300000,
       "timeoutMs": 10000,
       "autoStart": "resource-resume"
     }
