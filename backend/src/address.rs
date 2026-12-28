@@ -76,6 +76,16 @@ pub fn note_page(address: &str) -> Option<String> {
     Some(page)
 }
 
+/// The address a tab has for everybody who uses the Browser, for the one it is at. `None`: the tab stays with its
+/// person, because the address holds a sign-in or means another computer elsewhere.
+pub fn common_address(address: &str) -> Option<String> {
+    let page = note_page(address)?;
+    let host = host_of(&page);
+    let name = if host.starts_with('[') { host.split(']').next().unwrap_or("").trim_start_matches('[') } else { host.split(':').next().unwrap_or("") };
+    let own = name == "localhost" || name.ends_with(".localhost") || name.starts_with("127.") || matches!(name, "0.0.0.0" | "::1");
+    (!own).then_some(page)
+}
+
 /// The address a Browser's `url` setting means, or `None` for nothing.
 pub fn to_address(input: &str) -> Option<String> {
     let text = input.trim();

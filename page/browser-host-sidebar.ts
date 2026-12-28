@@ -4,6 +4,13 @@ import type { SidebarItem, SidebarModel, SidebarToolbarItem } from "@rightplace/
 import { displayAddress, hostOf } from "./address.js";
 import { MAX_TABS, type BrowserTab } from "./tabs.js";
 
+/** Somebody at a tab's website now. */
+export interface TabPerson {
+  id: string;
+  name: string;
+  picture: string | null;
+}
+
 export interface BrowserActiveView {
   url: string | null;
   loading: boolean;
@@ -26,6 +33,10 @@ export interface BuildBrowserSidebarModelInput {
   viewIds?: Readonly<Record<string, string>>;
   /** Tabs whose website this page has opened. The others are drawn dimmed until opened. */
   openedIds?: ReadonlySet<string>;
+  /** The other people who are at each tab's website now. */
+  people?: ReadonlyMap<string, TabPerson[]>;
+  /** Tabs this person cannot close or move: they may only look at what everybody has. */
+  fixedIds?: ReadonlySet<string>;
 }
 
 type HoverCard = NonNullable<SidebarItem["hoverCard"]>;
@@ -39,7 +50,7 @@ function withPictureKey(card: HoverCard, pictureKey: string | null): HoverCard {
 }
 
 export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): SidebarModel | null {
-  const { features, tabs, activeId, active, loadingIds, signingInIds, viewIds = {}, openedIds, loginHere = false } = input;
+  const { features, tabs, activeId, active, loadingIds, signingInIds, viewIds = {}, openedIds, loginHere = false, people, fixedIds } = input;
   if (!features.includes("fieldLauncher") || !features.includes("itemActions")) return null;
 
   // Back, forward and reload at the left edge; New tab at the right (as sidebar browsers do).
@@ -77,7 +88,11 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
       iconTone: "muted",
       // A tab whose website was not opened since the browser opened looks dimmer.
       ...(openedIds && tab.url !== null && !openedIds.has(tab.id) ? { muted: true } : {}),
-      actions: [{ id: "close", icon: "X", label: "Close tab" }],
+      ...(fixedIds?.has(tab.id) ? {} : { actions: [{ id: "close", icon: "X", label: "Close tab" }] }),
+      // Their pictures stand at the end of the row and jump now and then.
+      ...(features.includes("itemPeople") && people?.has(tab.id)
+        ? { people: people.get(tab.id) }
+        : {}),
       // Dragged onto a pane, this browser opens there with the tab shown (an older host
       // opens a browser of its own with only that tab).
       ...(openInPane && tab.url !== null
@@ -124,7 +139,7 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
         type: "list",
         id: "tabs",
         selected: [activeId],
-        ...(features.includes("listReorder") ? { reorderable: true } : {}),
+        ...(features.includes("listReorder") && !fixedIds ? { reorderable: true } : {}),
         // New tab also sits at the top of the list, where it needs no scrolling.
         ...(features.includes("listAddRow") && tabs.length < MAX_TABS
           ? { addRow: { id: "newTab", label: "New tab", icon: "Plus" } }

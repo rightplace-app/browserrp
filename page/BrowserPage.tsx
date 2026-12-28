@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AppWindow, Bot, Copy, ExternalLink, Hand, KeyRound, Plus, RotateCw, X } from "lucide-react";
-import { Button, type BrowserViewEventLike } from "@rightplace/ui";
+import { AppWindow, Bot, Copy, ExternalLink, Hand, KeyRound, Plus, RotateCw, Users, X } from "lucide-react";
+import { Button, useToast, type BrowserViewEventLike } from "@rightplace/ui";
 import {
   useSidebarHost,
   type AppletCtx,
@@ -17,7 +17,7 @@ import {
 import AddressBox, { type AddressBoxChoice, type AddressBoxMode } from "./AddressBox.js";
 import AddressPanel from "./AddressPanel.js";
 import { injectBrowserStyles } from "./browserStyles.js";
-import { buildBrowserSidebarModel } from "./browser-host-sidebar.js";
+import { buildBrowserSidebarModel, type TabPerson } from "./browser-host-sidebar.js";
 
 /** This Applet (index.tsx exports the same id; importing it here would be circular). */
 const BROWSER_APPLET_ID = "@rightplace/browser";
@@ -51,7 +51,9 @@ import {
 import { agentSdk, HOLD_MS } from "./agentViews.js";
 import { notesOf } from "./notes/api.js";
 import { useNotesPage, type NotesPageSide } from "./notes/useNotesPage.js";
-import { finishHandOff, loadTabs, saveTabs, type HandOff } from "./tabStore.js";
+import { usePeople, useSmallPictures } from "./people.js";
+import { tabToTell, usePresence } from "./presence.js";
+import { finishHandOff, keepTab, loadTabs, saveTabs, type CommonTabs, type HandOff } from "./tabStore.js";
 
 injectBrowserStyles();
 
@@ -70,6 +72,7 @@ const SAVE_DELAY_MS = 600;
 const NO_SUBSCRIPTION = () => () => {};
 const ALWAYS_VISIBLE = () => "visible" as const;
 const EMPTY_FEATURES: readonly string[] = [];
+const NO_TABS: CommonTabs = new Map();
 
 type Opening =
   | { state: "loading" }
@@ -144,6 +147,15 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const [agentTabs, setAgentTabs] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   /** Tabs an agent handed to the person. */
   const [handOffs, setHandOffs] = useState<HandOff[]>([]);
+  /** The tabs everybody who uses this Browser has. */
+  const [common, setCommon] = useState<CommonTabs>(NO_TABS);
+  const commonRef = useRef(common);
+  commonRef.current = common;
+  /** Somebody who may only look: the common list stays as it is, and tabs of their own are theirs alone. */
+  const onlyLooks = (ctx as { resource?: { access?: string } }).resource?.access === "read";
+  const { people, me } = usePeople(ctx);
+  const together = people.length > 1;
+  const toast = useToast();
   const seedRef = useRef<Promise<unknown> | null>(null);
   /** The saved list this page last took or wrote: its revision, and the tabs in it. */
   const storedRef = useRef<{ rev: number; ids: ReadonlySet<string> }>({ rev: 0, ids: new Set() });
@@ -179,6 +191,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           start = stored.start;
           savedTabs = stored.saved;
           setHandOffs(stored.handOffs);
+          setCommon(stored.common);
           storedRef.current = { rev: stored.rev, ids: new Set(stored.saved?.tabs.map((tab) => tab.id)) };
         }
         if (!live) return;
@@ -248,12 +261,13 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   handOffsRef.current = handOffs;
   /** Takes the list somebody else saved: an agent, or another view of this browser. */
   const takeSaved = useCallback(
-    (rev: number, saved: SavedTabs, asked: HandOff[]): BrowserTabsState | null => {
+    (rev: number, saved: SavedTabs, asked: HandOff[], everybodys: CommonTabs): BrowserTabsState | null => {
       const { ids } = storedRef.current;
       storedRef.current = { rev, ids: new Set(saved.tabs.map((tab) => tab.id)) };
       const before = new Set(handOffsRef.current.map((handOff) => handOff.tabId));
       const asking = asked.find((handOff) => !before.has(handOff.tabId));
       setHandOffs(asked);
+      setCommon(everybodys);
       return commitTabs((state) => {
         const merged = mergeSavedTabs(state, ids, saved.tabs, mountedSet(state, shownRef.current));
         // The person is asked to do something in that tab: show it.
@@ -263,7 +277,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     [commitTabs],
   );
 
-  // An agent may open or close tabs while this page shows them.
+  // An agent, or somebody else who uses this Browser, may open or close tabs while this page shows them.
   const reloadRef = useRef<Promise<void>>(Promise.resolve());
   const reloadSaved = useCallback((): Promise<void> => {
     reloadRef.current = reloadRef.current
@@ -272,7 +286,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         if (privateRef.current) return;
         const stored = await loadTabs(ctx, resourceId);
         if (!stored.saved || stored.rev <= storedRef.current.rev) return;
-        takeSaved(stored.rev, stored.saved, stored.handOffs);
+        takeSaved(stored.rev, stored.saved, stored.handOffs, stored.common);
       })
       .catch(() => {});
     return reloadRef.current;
@@ -280,18 +294,21 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   useEffect(() => {
     if (opening.state !== "ready" || !resourceId || isToolTab(resourceId)) return;
     let live = true;
-    let off: (() => void) | undefined;
-    void ctx.sdk.dataChanges
-      ?.subscribe(() => {
-        if (live) void reloadSaved();
-      })
-      .then((release: () => void) => {
-        if (live) off = release;
-        else release();
-      });
+    const offs: (() => void)[] = [];
+    const reload = () => {
+      if (live) void reloadSaved();
+    };
+    const keep = (release: (() => void) | undefined) => {
+      if (!release) return;
+      if (live) offs.push(release);
+      else release();
+    };
+    void ctx.sdk.dataChanges?.subscribe(reload).then(keep);
+    const synced = (ctx.sdk as { resourceSync?: { onChanged?: (cb: () => void) => Promise<(() => void) | undefined> } }).resourceSync;
+    void synced?.onChanged?.(reload).then(keep, () => {});
     return () => {
       live = false;
-      off?.();
+      for (const off of offs) off();
     };
   }, [ctx, opening.state, reloadSaved, resourceId]);
 
@@ -356,9 +373,10 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           const answer = await saveTabs(ctx, resourceId, storedRef.current.rev, next);
           if (!answer.conflict) {
             storedRef.current = { rev: answer.rev, ids: new Set(next.tabs.map((tab) => tab.id)) };
+            setCommon(answer.common);
             return;
           }
-          const merged = takeSaved(answer.rev, answer.saved, answer.handOffs);
+          const merged = takeSaved(answer.rev, answer.saved, answer.handOffs, answer.common);
           if (!merged || sameTabs(merged.tabs, answer.saved.tabs)) return;
           next = { start: next.start, tabs: merged.tabs, activeId: merged.activeId };
         }
@@ -379,6 +397,21 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     };
   }, [tabsState, opening, flushTabs]);
   useEffect(() => flushTabs, [flushTabs]);
+  const keepForEveryone = useCallback(
+    async (tabId: string) => {
+      // The page this person is at has to be saved first.
+      flushTabs();
+      await savingRef.current;
+      try {
+        const kept = await keepTab(ctx, resourceId, tabId);
+        storedRef.current = { ...storedRef.current, rev: kept.rev };
+        setCommon(kept.common);
+      } catch (error) {
+        toast({ title: "Could not keep this page for everyone", message: messageOf(error), severity: "error" });
+      }
+    },
+    [ctx, flushTabs, resourceId, toast],
+  );
 
   const findVisits = useCallback(
     async (text: string): Promise<FoundVisit[]> => {
@@ -497,9 +530,10 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
 
   const closeTabId = useCallback(
     (id: string) => {
+      if (onlyLooks && commonRef.current.has(id)) return;
       commitTabs((state) => closeTab(state, id));
     },
-    [commitTabs],
+    [commitTabs, onlyLooks],
   );
 
   const closeOtherTabs = useCallback(
@@ -832,6 +866,26 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     return () => { live = false; window.clearTimeout(timer); };
   }, [ctx, linkedNote, opening.state, resourceId, showPage]);
 
+  // The others who are at a tab's website now.
+  const present = usePresence(
+    ctx,
+    together && opening.state === "ready" && tabVisible && !isToolTab(resourceId) && !privateRef.current,
+    tabToTell(activeTab ?? null, common),
+    me?.accountId ?? null,
+    people,
+  );
+  const here = useMemo(() => new Set([...present.values()].flat()), [present]);
+  const pictures = useSmallPictures(people.flatMap((one) => (here.has(one.accountId) && one.picture ? [one.picture] : [])));
+  const tabPeople = new Map([...present].map(([tab, ids]) => [
+    tab,
+    ids.flatMap((id) => {
+      const one = people.find((candidate) => candidate.accountId === id);
+      return one ? [{ id, name: one.name, picture: (one.picture && pictures.get(one.picture)) || null }] : [];
+    }),
+  ]));
+  // The model is built anew only when something in it changed.
+  const peopleKey = JSON.stringify([...tabPeople]);
+
   // The host sidebar model is built from the page's own state and memoised on its input.
   const features = ctx.sdk.workspaces?.capabilities?.sidebarFeatures;
   const sidebarModel = useMemo(() => {
@@ -857,8 +911,10 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       viewIds,
       openedIds: mountedSet(tabsState, shown),
       loginHere,
+      people: new Map(JSON.parse(peopleKey) as [string, TabPerson[]][]),
+      fixedIds: onlyLooks ? new Set(common.keys()) : undefined,
     });
-  }, [activeInfo, activeTab, features, loginHere, opening.state, shown, tabsState, viewInfo, viewIds]);
+  }, [activeInfo, activeTab, common, features, loginHere, onlyLooks, opening.state, peopleKey, shown, tabsState, viewInfo, viewIds]);
 
   useSidebarHost({
     ctx,
@@ -902,7 +958,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           // The page was opened again in that pane; this tab stays where it is.
           return;
         case "reorder":
-          if (action.blockId === "tabs") {
+          if (action.blockId === "tabs" && !onlyLooks) {
             const before = tabsStateRef.current;
             const next = commitTabs((state) => moveTabs(state, action.ids, action.beforeId));
             if (before && next && next !== before && startRef.current !== null) {
@@ -967,19 +1023,39 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
                 commitTabs((state) => addTab(state, tab.url));
               },
             },
-            { separator: true },
-            {
-              label: "Close tab",
-              icon: X,
-              danger: true,
-              onAction: () => closeTabId(tab.id),
-            },
-            {
-              label: "Close other tabs",
-              icon: X,
-              disabled: current.tabs.length <= 1,
-              onAction: () => closeOtherTabs(tab.id),
-            },
+            ...(together && !onlyLooks && tab.url !== null && commonRef.current.has(tab.id)
+              ? [
+                  {
+                    label: "Keep this page for everyone",
+                    icon: Users,
+                    onAction: () => {
+                      void keepForEveryone(tab.id);
+                    },
+                  },
+                ]
+              : []),
+            // What everybody has, somebody who may only look cannot close.
+            ...(onlyLooks && commonRef.current.has(tab.id)
+              ? []
+              : [
+                  { separator: true as const },
+                  {
+                    label: together && commonRef.current.has(tab.id) ? "Close tab for everyone" : "Close tab",
+                    icon: X,
+                    danger: true,
+                    onAction: () => closeTabId(tab.id),
+                  },
+                ]),
+            ...(onlyLooks
+              ? []
+              : [
+                  {
+                    label: together ? "Close other tabs for everyone" : "Close other tabs",
+                    icon: X,
+                    disabled: current.tabs.length <= 1,
+                    onAction: () => closeOtherTabs(tab.id),
+                  },
+                ]),
           ];
           host.presentMenu(action.token, items);
           return;

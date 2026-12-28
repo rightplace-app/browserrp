@@ -1,4 +1,4 @@
-//! The notes' databases. `notes` is what the people of a shared Browser have in common;
+//! The databases. `notes` is what the people of a shared Browser have in common, notes and tabs;
 //! `device` belongs to this computer alone.
 
 use rp_applet_guest::MethodError;
@@ -17,14 +17,25 @@ CREATE TABLE note_replies (id TEXT PRIMARY KEY, note_id TEXT NOT NULL, body TEXT
  created_at INTEGER NOT NULL, edited_at INTEGER);\
 CREATE INDEX note_replies_note ON note_replies(note_id, created_at);";
 
+/// The tabs everybody has. `url` is the address a tab was opened with; where each person is in it is not here.
+const TABS_SCHEMA: &str = "\
+CREATE TABLE tabs (id TEXT PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, position INTEGER NOT NULL, \
+ by_agent INTEGER NOT NULL, created_at INTEGER NOT NULL);";
+
 /// The mentions the person of this computer was already told of.
 const DEVICE_SCHEMA: &str = "CREATE TABLE told (id TEXT PRIMARY KEY, at INTEGER NOT NULL);";
 
+pub fn now() -> i64 {
+    #[cfg(test)]
+    return crate::tests_host::clock();
+    #[cfg(not(test))]
+    return rp_applet_guest::now_ms() as i64;
+}
+
 /// Makes the tables that are not there yet.
 pub fn open(ctx: Host) -> Result<(), MethodError> {
-    for (database, schema) in [(NOTES, NOTES_SCHEMA), (DEVICE, DEVICE_SCHEMA)] {
-        ctx.op("resourceDb.migrate", json!({ "database": database, "migrations": [{ "id": "001", "sql": schema }] }))?;
-    }
+    ctx.op("resourceDb.migrate", json!({ "database": NOTES, "migrations": [{ "id": "001", "sql": NOTES_SCHEMA }, { "id": "002", "sql": TABS_SCHEMA }] }))?;
+    ctx.op("resourceDb.migrate", json!({ "database": DEVICE, "migrations": [{ "id": "001", "sql": DEVICE_SCHEMA }] }))?;
     Ok(())
 }
 

@@ -11,12 +11,14 @@ mod notes;
 mod pages;
 mod store;
 mod tabs;
+#[cfg(test)]
+mod tests_host;
 
 use rp_applet_guest::{Ctx, MethodError};
 use serde_json::Value;
 use notes::{add_note, delete_note, list_notes, reply_to_note, resolve_note, tell_mentions};
 use pages::{act_on_tab, capture_tab, finish_hand_off, hand_off_tab, read_tab, read_tabs};
-use tabs::{close_tabs, list_tabs, load_tabs, open_tabs, save_tabs};
+use tabs::{close_tabs, keep_tab, list_tabs, load_tabs, open_tabs, save_tabs};
 
 rp_applet_guest::methods! {
     listTabs => list_tabs,
@@ -30,6 +32,7 @@ rp_applet_guest::methods! {
     finishHandOff => finish_hand_off,
     loadTabs => load_tabs,
     saveTabs => save_tabs,
+    keepTab => keep_tab,
     listNotes => list_notes,
     addNote => add_note,
     replyToNote => reply_to_note,

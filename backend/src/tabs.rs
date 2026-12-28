@@ -5,9 +5,9 @@ use std::collections::HashSet;
 use rp_applet_guest::MethodError;
 use serde_json::{json, Value};
 
-use crate::address::{has_sign_in, host_of, is_web_address, same_address};
+use crate::address::{common_address, has_sign_in, host_of, is_web_address, same_address};
 use crate::pages::{is_private, linked, live_ids};
-use crate::store::{read, read_or_first, start_address, with_lock, write, Saved, Tab, MAX_TABS};
+use crate::store::{current, start_address, to_change, with_lock, write, Saved, Tab, MAX_TABS, MOST_TABS};
 use crate::{resource_id, text, Host, MethodResult};
 
 const TITLE_CHARS: usize = 60;
@@ -22,7 +22,7 @@ fn cut(value: &str, max: usize) -> String {
 }
 
 pub fn list_tabs(ctx: Host, params: Value) -> MethodResult {
-    let saved = read_or_first(ctx, resource_id(&params)?)?;
+    let saved = current(ctx, resource_id(&params)?)?;
     let full = params.get("full").and_then(Value::as_bool).unwrap_or(false);
     let live = live_ids(ctx);
     let tabs: Vec<Value> = saved
@@ -65,7 +65,7 @@ pub fn open_tabs(ctx: Host, params: Value) -> MethodResult {
     let from_links;
     let entries = match (params.get("urls").and_then(Value::as_array), params.get("links").filter(|links| links.is_object())) {
         (Some(urls), None) => urls,
-        (None, Some(links)) => match linked(ctx, &read_or_first(ctx, resource)?, links) {
+        (None, Some(links)) => match linked(ctx, &current(ctx, resource)?, links) {
             Ok(urls) => {
                 from_links = urls;
                 &from_links
@@ -78,10 +78,10 @@ pub fn open_tabs(ctx: Host, params: Value) -> MethodResult {
         return Err(MethodError::invalid("name 1 to 32 addresses"));
     }
     let answer = with_lock(ctx, resource, || {
-        let mut saved = read_or_first(ctx, resource)?;
+        let mut saved = to_change(ctx, resource)?;
         let answer = add(&mut saved, entries);
         if !answer.added.is_empty() {
-            write(ctx, &mut saved)?;
+            write(ctx, resource, &mut saved)?;
         }
         Ok((answer, open_count(&saved)))
     });
@@ -161,10 +161,10 @@ pub fn close_tabs(ctx: Host, params: Value) -> MethodResult {
     }
     let person_too = params.get("includePersonTabs").and_then(Value::as_bool).unwrap_or(false);
     let (closed, kept) = with_lock(ctx, resource, || {
-        let mut saved = read_or_first(ctx, resource)?;
+        let mut saved = to_change(ctx, resource)?;
         let (closed, kept) = close(&mut saved, &handles, person_too);
         if !closed.is_empty() {
-            write(ctx, &mut saved)?;
+            write(ctx, resource, &mut saved)?;
         }
         Ok((closed, kept))
     })?;
@@ -202,13 +202,12 @@ fn close(saved: &mut Saved, handles: &[&str], person_too: bool) -> (Vec<String>,
     (closed, kept)
 }
 
-/// For the page as it opens, and after an agent's change. `saved` is null for a Browser
-/// that kept nothing yet.
+/// For the page as it opens, and after a change of somebody else.
 pub fn load_tabs(ctx: Host, params: Value) -> MethodResult {
     let resource = resource_id(&params)?;
     let start = start_address(ctx)?;
-    let saved = read(ctx, resource, &start)?;
-    Ok(json!({ "start": start, "saved": saved.map(|saved| saved.to_json()) }))
+    let saved = current(ctx, resource)?;
+    Ok(json!({ "start": start, "saved": saved.to_json() }))
 }
 
 /// The page's tabs as they are now. `baseRev` is the revision the page last took; when the
@@ -221,17 +220,38 @@ pub fn save_tabs(ctx: Host, params: Value) -> MethodResult {
         "start": start, "tabs": params.get("tabs"), "activeId": params.get("activeId"),
     }))
     .ok_or_else(|| MethodError::invalid("tabs must hold at least one tab"))?;
-    if incoming.tabs.len() > MAX_TABS || !all_different(&incoming.tabs) {
-        return Err(MethodError::invalid("tabs must be at most 32, each with an id of its own"));
+    if incoming.tabs.len() > MOST_TABS || !all_different(&incoming.tabs) {
+        return Err(MethodError::invalid("tabs must be at most 96, each with an id of its own"));
     }
     with_lock(ctx, resource, || {
-        let current = read(ctx, resource, start)?;
-        if let Some(current) = current.as_ref().filter(|current| current.rev != base) {
-            return Ok(json!({ "conflict": true, "rev": current.rev, "saved": current.to_json() }));
+        let now = to_change(ctx, resource)?;
+        if now.rev != base {
+            return Ok(json!({ "conflict": true, "rev": now.rev, "saved": now.to_json() }));
         }
-        let mut next = keep_names(current.unwrap_or_default(), incoming);
-        write(ctx, &mut next)?;
-        Ok(json!({ "conflict": false, "rev": next.rev }))
+        let mut next = keep_names(now, incoming);
+        write(ctx, resource, &mut next)?;
+        Ok(json!({ "conflict": false, "rev": next.rev, "common": common(&next) }))
+    })
+}
+
+/// The tabs everybody has, with the address each has for them.
+fn common(saved: &Saved) -> Value {
+    saved.tabs.iter().filter_map(|tab| Some((tab.id.clone(), json!(tab.common.as_ref()?)))).collect::<serde_json::Map<_, _>>().into()
+}
+
+/// "Keep this page for everyone": the page this person is at becomes the tab's address for all.
+pub fn keep_tab(ctx: Host, params: Value) -> MethodResult {
+    let resource = resource_id(&params)?;
+    let id = text(&params, "tabId").ok_or_else(|| MethodError::invalid("tabId is required"))?;
+    with_lock(ctx, resource, || {
+        let mut saved = to_change(ctx, resource)?;
+        let tab = saved.tabs.iter_mut().find(|tab| tab.id == id).ok_or_else(|| MethodError::coded("no_such_tab", "This tab is closed."))?;
+        let url = tab.url.as_deref().and_then(common_address).ok_or_else(|| MethodError::coded("not_for_others", "This page cannot be shared."))?;
+        if tab.common.as_ref().is_some_and(|common| *common != url) {
+            tab.common = Some(url);
+            write(ctx, resource, &mut saved)?;
+        }
+        Ok(json!({ "rev": saved.rev, "common": common(&saved) }))
     })
 }
 
@@ -242,14 +262,17 @@ fn all_different(tabs: &[Tab]) -> bool {
 
 /// The page's list with the handles and marks the store already gave those tabs. The page
 /// knows neither, so it cannot change them.
-fn keep_names(current: Saved, incoming: Saved) -> Saved {
-    let mut next = Saved { rev: current.rev, next_handle: current.next_handle, start: incoming.start, active_id: incoming.active_id, tabs: Vec::new() };
+fn keep_names(mut now: Saved, incoming: Saved) -> Saved {
+    let known = std::mem::take(&mut now.tabs);
     for tab in incoming.tabs {
-        let known = current.tabs.iter().find(|known| known.id == tab.id);
-        let handle = known.map_or_else(|| next.take_handle(), |known| known.handle.clone());
-        next.tabs.push(Tab { handle, by_agent: known.is_some_and(|known| known.by_agent), hand_off: known.and_then(|known| known.hand_off.clone()), ..tab });
+        let tab = match known.iter().find(|known| known.id == tab.id) {
+            Some(known) => Tab { url: tab.url, title: tab.title, ..known.clone() },
+            None => Tab { handle: now.take_handle(), by_agent: false, hand_off: None, common: None, position: None, ..tab },
+        };
+        now.tabs.push(tab);
     }
-    next
+    now.active_id = incoming.active_id;
+    now
 }
 
 /// Never an address or typed text: an activity is read outside this Browser.
@@ -262,10 +285,10 @@ mod tests {
     use super::*;
 
     fn saved(tabs: &[(&str, Option<&str>, bool)]) -> Saved {
-        let mut saved = Saved { start: String::new(), ..Saved::default() };
+        let mut saved = Saved::default();
         for (id, url, by_agent) in tabs {
             let handle = saved.take_handle();
-            saved.tabs.push(Tab { id: (*id).into(), url: url.map(str::to_owned), title: String::new(), handle, by_agent: *by_agent, hand_off: None });
+            saved.tabs.push(Tab { id: (*id).into(), url: url.map(str::to_owned), title: String::new(), handle, by_agent: *by_agent, ..Tab::default() });
         }
         saved.active_id = saved.tabs[0].id.clone();
         saved

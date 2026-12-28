@@ -8,6 +8,8 @@ import {
 
 /** At most this many website tabs, matching Core's per-page browser view limit. */
 export const MAX_TABS = 32;
+/** Two people can each open their last one at the same moment: that many are still kept. */
+export const MOST_TABS = 96;
 export const TABS_KEY = "tabs";
 /** Where versions before 0.4.0 kept their own history. RightPlace keeps it now. */
 export const OLD_HISTORY_KEY = "history";
@@ -263,7 +265,7 @@ export function shareTabs(tabs: BrowserTab[]): BrowserTab[] {
 }
 
 export function decodeSharedTabs(value: unknown): BrowserTab[] | null {
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TABS) return null;
+  if (!Array.isArray(value) || value.length === 0 || value.length > MOST_TABS) return null;
   const tabs = value.filter(isBrowserTab).map((tab) => ({ id: tab.id, url: tab.url, title: tab.title }));
   if (tabs.length !== value.length || new Set(tabs.map((tab) => tab.id)).size !== tabs.length) return null;
   return tabs;

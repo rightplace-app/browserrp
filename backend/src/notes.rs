@@ -9,7 +9,7 @@ use rp_applet_guest::{caller, uuid_v4, MethodError};
 use serde_json::{json, Value};
 
 use crate::address::note_page;
-use crate::db::{self, batch, query, DEVICE, NOTES};
+use crate::db::{self, batch, now, query, DEVICE, NOTES};
 use crate::store::with_lock;
 use crate::{resource_id, text, Host, MethodResult};
 
@@ -25,13 +25,6 @@ const LISTED: i64 = 200;
 const TELL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const TELL_WINDOW_MS: i64 = 10 * 60 * 1000;
 const TELL_MOST: usize = 5;
-
-fn now() -> i64 {
-    #[cfg(test)]
-    return tests::clock();
-    #[cfg(not(test))]
-    return rp_applet_guest::now_ms() as i64;
-}
 
 /// Who calls: `{ kind, accountId, name }`.
 fn author() -> Value {

@@ -44,21 +44,29 @@ In-app layout: `page/` holds the page (`index.tsx` exports `mount`), built by Ri
 | `page/AddressBox.tsx` | The centred address box and its suggestions |
 | `page/browser-host-sidebar.ts` | The pure sidebar model builder |
 | `page/tabs.ts` | Pure tab state and suggestions |
+| `page/presence.ts` | Who is at which tab's website now |
 | `page/address.ts` | What an address is, where a browser opens, what it remembers |
 | `tests/*.test.ts` | Tests of the pure modules |
 
 ## What it keeps
 
-The website tabs and the selected one: of a Resource in its own storage, kept by the backend (key
-`tabs`); of a tool tab in the Applet's state (`applet:state`), under `tabs:<id>`; nothing while RightPlace's browser session of this Applet is in private
-mode. Its RightPlace tab is then named "Private browsing", because that name is saved too. The old `last-address` value is read only when no tabs were saved. Changing the Resource's
-address in its settings makes the browser open there again with one tab.
+The tabs of a Resource are common: everybody who uses the Browser has the same list, a row for each tab in the
+table `tabs` of the database `notes`, with the address it was opened with. Where a person is in a tab, which tab
+they show and what an agent asked them for stays in the Resource's own storage on their computer (key `tabs`).
+"Keep this page for everyone" makes the page a person is at the tab's address for all. Only its person has an
+empty tab, one on `localhost`, one whose address holds a sign-in, and every tab somebody opens who may only look.
+While somebody else is on a tab's website, their picture stands on that tab; that is never stored
+(`ctx.sdk.ephemeral`, stream `tabs`).
+
+The tabs of a tool tab stay in the Applet's state (`applet:state`), under `tabs:<id>`. Nothing is kept while
+RightPlace's browser session of this Applet is in private mode; its RightPlace tab is then named "Private
+browsing", because that name is saved too. A changed address in the Resource's settings opens in a tab of its own.
 
 The history is RightPlace's (Settings, Browser, Built-in Browser Sessions). The address box asks
 `ctx.sdk.browserView.suggest` for it. Versions before 0.4.0 kept a history of their own under
 `history:<resourceId>`; it is emptied when the browser opens.
 
-Page Notes are in two databases of the Resource: `notes` (the notes and their replies) and `device` (of this
+Page Notes are in two databases of the Resource: `notes` (the notes and their replies, beside the tabs) and `device` (of this
 computer only: which mentions it already told the person of). An address is kept without its fragment and
 without tracking or secret-looking parameters. A Browser tab with no Resource keeps no notes.
 

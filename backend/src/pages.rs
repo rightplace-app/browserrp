@@ -6,7 +6,7 @@ use rp_applet_guest::MethodError;
 use serde_json::{json, Map, Value};
 
 use crate::address::{host_of, is_web_address, same_address};
-use crate::store::{read_or_first, with_lock, write, HandOff, Saved, Tab};
+use crate::store::{current, to_change, with_lock, write, HandOff, Saved, Tab};
 use crate::tabs::log_activity;
 use crate::{resource_id, text, Host, MethodResult};
 
@@ -53,7 +53,7 @@ fn named(saved: &Saved, mut row: Value) -> Value {
 }
 
 pub fn read_tab(ctx: Host, params: Value) -> MethodResult {
-    let saved = read_or_first(ctx, resource_id(&params)?)?;
+    let saved = current(ctx, resource_id(&params)?)?;
     let tab = match find(&saved, text(&params, "tab")) {
         Ok(tab) if tab.url.is_none() => return Ok(refused("empty_tab", "This tab is empty. Open an address in it with actOnTab goto.")),
         Ok(tab) => tab,
@@ -88,7 +88,7 @@ fn fan_out<'a>(saved: &'a Saved, params: &'a Value) -> Result<(Vec<&'a Tab>, Vec
 }
 
 fn over_tabs(ctx: Host, params: &Value, operation: &str, list: &str, mut request: Map<String, Value>) -> MethodResult {
-    let saved = read_or_first(ctx, resource_id(params)?)?;
+    let saved = current(ctx, resource_id(params)?)?;
     let (tabs, mut rows) = fan_out(&saved, params)?;
     if !tabs.is_empty() {
         request.insert("keys".into(), json!(tabs.iter().map(|tab| &tab.id).collect::<Vec<_>>()));
@@ -120,7 +120,7 @@ pub fn act_on_tab(ctx: Host, params: Value) -> MethodResult {
     let resource = resource_id(&params)?;
     let mut steps = params.get("steps").and_then(Value::as_array).cloned().filter(|steps| !steps.is_empty()).ok_or_else(|| MethodError::invalid("steps must hold 1 to 20 steps"))?;
     let total = steps.len();
-    let mut saved = read_or_first(ctx, resource)?;
+    let mut saved = current(ctx, resource)?;
     let (id, empty) = match find(&saved, text(&params, "tab")) {
         Ok(tab) => (tab.id.clone(), tab.url.is_none()),
         Err(answer) => return Ok(answer),
@@ -132,11 +132,11 @@ pub fn act_on_tab(ctx: Host, params: Value) -> MethodResult {
             return Ok(refused("empty_tab", "This tab is empty: the first step must be goto with an address."));
         };
         saved = with_lock(ctx, resource, || {
-            let mut saved = read_or_first(ctx, resource)?;
+            let mut saved = to_change(ctx, resource)?;
             if let Some(tab) = saved.tabs.iter_mut().find(|tab| tab.id == id && tab.url.is_none()) {
                 tab.url = Some(address);
                 tab.by_agent = true;
-                write(ctx, &mut saved)?;
+                write(ctx, resource, &mut saved)?;
             }
             Ok(saved)
         })?;
@@ -158,7 +158,7 @@ pub fn act_on_tab(ctx: Host, params: Value) -> MethodResult {
         row.insert("tab".into(), json!(handle));
         row.insert("done".into(), json!(done));
         // A site that opened a window of its own got a tab for it, which the page saved.
-        let now = read_or_first(ctx, resource)?;
+        let now = current(ctx, resource)?;
         let opened: Vec<&str> = now.tabs.iter().filter(|tab| !before.contains(&tab.id)).map(|tab| tab.handle.as_str()).collect();
         if !opened.is_empty() {
             row.insert("opened".into(), json!(opened));
@@ -207,7 +207,7 @@ pub fn hand_off_tab(ctx: Host, params: Value) -> MethodResult {
     let message = text(&params, "message").map(str::trim).filter(|message| !message.is_empty()).ok_or_else(|| MethodError::invalid("message must say what the person should do"))?;
     let reason = text(&params, "reason").unwrap_or("other").to_owned();
     with_lock(ctx, resource, || {
-        let mut saved = read_or_first(ctx, resource)?;
+        let mut saved = to_change(ctx, resource)?;
         let id = match find(&saved, text(&params, "tab")) {
             Ok(tab) => tab.id.clone(),
             Err(answer) => return Ok(answer),
@@ -216,7 +216,7 @@ pub fn hand_off_tab(ctx: Host, params: Value) -> MethodResult {
             tab.hand_off = Some(HandOff { reason: reason.clone(), message: message.chars().take(300).collect(), done: false });
         }
         saved.active_id = id;
-        write(ctx, &mut saved)?;
+        write(ctx, resource, &mut saved)?;
         Ok(json!({ "shown": true }))
     })
 }
@@ -226,10 +226,10 @@ pub fn finish_hand_off(ctx: Host, params: Value) -> MethodResult {
     let resource = resource_id(&params)?;
     let id = text(&params, "tabId").ok_or_else(|| MethodError::invalid("tabId is required"))?;
     with_lock(ctx, resource, || {
-        let mut saved = read_or_first(ctx, resource)?;
+        let mut saved = to_change(ctx, resource)?;
         if let Some(hand_off) = saved.tabs.iter_mut().find(|tab| tab.id == id).and_then(|tab| tab.hand_off.as_mut()) {
             hand_off.done = true;
-            write(ctx, &mut saved)?;
+            write(ctx, resource, &mut saved)?;
         }
         Ok(json!({ "ok": true }))
     })

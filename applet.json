@@ -43,7 +43,7 @@
     {
       "id": "page-notes",
       "label": "Page Notes",
-      "iconName": "MessageSquareText",
+      "iconName": "WindowPin",
       "global": true,
       "order": 46
     }
@@ -75,7 +75,10 @@
     "resourceDb:write",
     "notifications:send",
     "media:read",
-    "cron:register"
+    "cron:register",
+    "resource_sync:read",
+    "resource_sync:manage",
+    "relay:ephemeral"
   ],
   "categories": [
     {
@@ -469,97 +472,96 @@
             "type": "string"
           },
           "saved": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "rev": {
-                    "type": "integer"
-                  },
-                  "nextHandle": {
-                    "type": "integer"
-                  },
-                  "start": {
-                    "type": "string"
-                  },
-                  "activeId": {
-                    "type": "string"
-                  },
-                  "tabs": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "url": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "title": {
-                          "type": "string"
-                        },
-                        "handle": {
-                          "type": "string"
-                        },
-                        "by": {
-                          "enum": [
-                            "agent",
-                            "person"
-                          ]
-                        },
-                        "handOff": {
-                          "anyOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "reason": {
-                                  "type": "string"
-                                },
-                                "message": {
-                                  "type": "string"
-                                },
-                                "done": {
-                                  "type": "boolean"
-                                }
-                              },
-                              "required": [
-                                "reason",
-                                "message",
-                                "done"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "url",
-                        "title"
-                      ],
-                      "additionalProperties": false
-                    }
-                  }
-                },
-                "required": [
-                  "rev",
-                  "start",
-                  "activeId",
-                  "tabs"
-                ],
-                "additionalProperties": false
+            "type": "object",
+            "properties": {
+              "rev": {
+                "type": "integer"
               },
-              {
-                "type": "null"
+              "nextHandle": {
+                "type": "integer"
+              },
+              "start": {
+                "type": "string"
+              },
+              "activeId": {
+                "type": "string"
+              },
+              "tabs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "handle": {
+                      "type": "string"
+                    },
+                    "by": {
+                      "enum": [
+                        "agent",
+                        "person"
+                      ]
+                    },
+                    "handOff": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "reason": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "done": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "reason",
+                            "message",
+                            "done"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "common": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "url",
+                    "title"
+                  ],
+                  "additionalProperties": false
+                }
               }
-            ]
+            },
+            "required": [
+              "rev",
+              "start",
+              "activeId",
+              "tabs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -605,7 +607,7 @@
           "tabs": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 32,
+            "maxItems": 96,
             "items": {
               "type": "object",
               "properties": {
@@ -717,6 +719,12 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "common": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
@@ -735,11 +743,72 @@
               "tabs"
             ],
             "additionalProperties": false
+          },
+          "common": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The tabs everybody has, with the address each has for them."
           }
         },
         "required": [
           "conflict",
           "rev"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write",
+        "internal"
+      ]
+    },
+    {
+      "name": "@rightplace/browser.keepTab",
+      "category": "tabs",
+      "permission": "browser:tabs:save",
+      "defaultEnabled": true,
+      "description": "For the Browser's own page: the page the person is at becomes this tab's address for everybody.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 30000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "tabId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer"
+          },
+          "common": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The tabs everybody has, with the address each has for them."
+          }
+        },
+        "required": [
+          "rev",
+          "common"
         ],
         "additionalProperties": false
       },
@@ -1992,7 +2061,8 @@
         "tables": {
           "include": [
             "notes",
-            "note_replies"
+            "note_replies",
+            "tabs"
           ],
           "exclude": [],
           "policies": {
@@ -2001,6 +2071,10 @@
               "merge": "field-lww-preserve-loser"
             },
             "note_replies": {
+              "identity": "natural-key",
+              "merge": "field-lww-preserve-loser"
+            },
+            "tabs": {
               "identity": "natural-key",
               "merge": "field-lww-preserve-loser"
             }
@@ -2021,6 +2095,7 @@
       }
     ]
   },
+  "projectSharing": {},
   "crons": [
     {
       "kind": "method",

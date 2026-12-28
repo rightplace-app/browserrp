@@ -35,6 +35,21 @@ function build(overrides: Partial<Parameters<typeof buildBrowserSidebarModel>[0]
 }
 
 describe("buildBrowserSidebarModel", () => {
+  it("shows who is at a tab, where RightPlace can draw it, and leaves out what somebody who only looks cannot do", () => {
+    const people = new Map([["c", [{ id: "ben", name: "Ben", picture: null }]]]);
+    const tabs = (model: ReturnType<typeof build>) => {
+      const block = model?.body.find((one) => one.type === "list");
+      if (block?.type !== "list") throw new Error("no list");
+      return block;
+    };
+    expect(tabs(build({ people })).items.map((item) => item.people)).toEqual([undefined, undefined, undefined]);
+    const drawn = tabs(build({ people, features: [...ALL_FEATURES, "itemPeople"], fixedIds: new Set(["c"]) }));
+    expect(drawn.items[2].people).toEqual([{ id: "ben", name: "Ben", picture: null }]);
+    expect(drawn.items.map((item) => item.actions?.length ?? 0)).toEqual([1, 1, 0]);
+    expect(drawn.reorderable).toBeUndefined();
+    expect(tabs(build()).reorderable).toBe(true);
+  });
+
   it("offers to fill a saved login only when the active site has one", () => {
     const ids = (model: ReturnType<typeof build>) => (model?.toolbar?.items ?? []).map((item) => ("id" in item ? item.id : item.type));
     expect(ids(build())).not.toContain("fillLogin");

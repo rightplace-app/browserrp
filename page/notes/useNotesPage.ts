@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
-import * as RightPlaceUI from "@rightplace/ui";
 import type { BrowserViewEventLike, BrowserViewSdkLike } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import { usePeople } from "../people.js";
 import type { NoteAnchor } from "./api.js";
 import { NOTES_TOPIC, readFromWidget, type FromPage, type Pin } from "./link.js";
 
@@ -12,9 +12,6 @@ interface Marks {
   show(args: { viewId: string; id: string }): Promise<boolean>;
 }
 const marksOf = (sdk: BrowserViewSdkLike | undefined) => (sdk as { marks?: Marks } | undefined)?.marks;
-
-// A page that imports a name an older RightPlace does not have would not load at all there.
-const usePeople = (RightPlaceUI as Partial<typeof RightPlaceUI>).usePeople ?? (() => ({ people: [], me: null, known: false }));
 
 export interface NotesPage {
   /** False: a tool tab, private mode, or no page. Then the widget hears nothing of this view. */
