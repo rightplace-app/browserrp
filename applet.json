@@ -1618,8 +1618,7 @@
       "tags": [
         "link-card",
         "kind:getter",
-        "safety:read-only",
-        "internal"
+        "safety:read-only"
       ]
     },
     {
