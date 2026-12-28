@@ -1,0 +1,29 @@
+{
+  "format": "chunk-1",
+  "requests": [
+    "Let me type the password myself in that browser tab",
+    "Pause at the payment step and give me the page",
+    "Can I do the human verification check myself and you continue?",
+    "The site wants a one-time code that only I receive",
+    "hand me the tab",
+    "Pass control of the webpage to me for login",
+    "I'd rather not share my card number with you on this shop",
+    "After I sign in and press Done, carry on where you stopped",
+    "let me type the password myself",
+    "the site wants a login, give me the tab",
+    "it is asking for a captcha, I will do it",
+    "I'll handle the payment, just get the page ready for me",
+    "there is a code sent to my phone, pass it over to me",
+    "stop, I want to sign in on my own",
+    "you cant do the human check, so tell me what to press",
+    "hand me the browser for the card details",
+    "It wants the six digits they texted me; let me take over from there",
+    "The site is asking me to prove I'm not a robot, your move is to get me in there",
+    "I'll type my card myself; bring me to the spot and tell me what to do",
+    "The bank wants a login, and you are definitely not getting my password",
+    "There's a puzzle with traffic lights blocking the booking, I guess that one is mine",
+    "Everything's in the basket, leave the paying part to me and wait",
+    "It needs my fingerprint approval on the web portal; pass it over and stop",
+    "Don't try guessing the secret question, give me the wheel"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "format": "chunk-1",
+  "requests": [
+    "Look at this product page in my RightPlace browser",
+    "Click the Reviews tab on the site open in the browser",
+    "What price is shown on the web page I have open?",
+    "The browser keeps saying something covers the button when you click it",
+    "browse this website",
+    "Read what's on my browser tabs inside the app",
+    "I want to know what that webpage says about shipping",
+    "Get past the cookie banner and continue navigating the shop",
+    "open the shop page and tell me the price of the blue kettle",
+    "look at my browser tab and summarize what it shows",
+    "click the Load more button on that site",
+    "whats the rating on this product page",
+    "go to my supplier's portal where I am already logged in and check stock",
+    "Can you scroll through this article in the browser and find the refund deadline",
+    "read the page I have open",
+    "go to example.com and tell me the opening hours",
+    "What is the price on that page I left open? Just that one number",
+    "I'm on the train booking site in the app; peek at which tabs are still up",
+    "My sign-in is already live there; go check whether my parcel has left the depot",
+    "Flip the dark mode switch in that web dashboard's settings for me",
+    "The cookie nag is blocking everything on the recipe page, get past it and read the ingredients",
+    "Pop over to the library site and see if my hold is ready",
+    "Do they open Sundays? The answer should be on the bakery's website somewhere",
+    "On my account page, click through to last month's statement and tell me the total"
+  ]
+}
