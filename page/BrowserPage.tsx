@@ -49,6 +49,8 @@ import {
   type SavedTabs,
 } from "./tabs.js";
 import { agentSdk, HOLD_MS } from "./agentViews.js";
+import { notesOf } from "./notes/api.js";
+import { useNotesPage, type NotesPageSide } from "./notes/useNotesPage.js";
 import { finishHandOff, loadTabs, saveTabs, type HandOff } from "./tabStore.js";
 
 injectBrowserStyles();
@@ -563,9 +565,11 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     [openAddressBox, selectTabId],
   );
 
+  const notesRef = useRef<NotesPageSide | null>(null);
   const onTabEvent = useCallback(
     (tabId: string, event: BrowserViewEventLike) => {
       const current = tabsStateRef.current;
+      notesRef.current?.heard(viewIdsRef.current[tabId], event);
       switch (event.type) {
         case "address": {
           if (!current) return;
@@ -803,6 +807,30 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   viewIdsRef.current = viewIds;
   const activeViewIdRef = useRef(activeViewId);
   activeViewIdRef.current = activeViewId;
+
+  // Notes on the shown page, for the widget in the right panel. Not in a tool tab, which belongs to no Resource, and
+  // not in private mode.
+  const showPage = useCallback((url: string) => { commitTabs((state) => openSeedUrl(state, url)); }, [commitTabs]);
+  notesRef.current = useNotesPage(ctx, sdk, {
+    enabled: opening.state === "ready" && tabVisible && !!resourceId && !isToolTab(resourceId) && !privateRef.current && activeAddress !== null,
+    resourceId, viewId: activeViewId, url: activeAddress, title: activeTab?.title ?? "", loading: activeLoading, go: showPage,
+  });
+  // A notification about a note leads here with `?item=note:<id>`.
+  const linkedNote = /[?&]item=note:([\w-]{1,80})/.exec((ctx as { tabPath?: string }).tabPath ?? "")?.[1];
+  useEffect(() => {
+    if (!linkedNote || opening.state !== "ready" || isToolTab(resourceId)) return;
+    let timer: number | undefined;
+    let live = true;
+    void notesOf(ctx, resourceId).listNotes({}).then(({ notes }) => {
+      // The note itself, or the one a reply is in.
+      const note = notes.find((one) => one.id === linkedNote || one.replies.some((reply) => reply.id === linkedNote));
+      if (!live || !note || !isWebAddress(note.page)) return;
+      showPage(note.page);
+      // The widget first hears which page is shown.
+      timer = window.setTimeout(() => notesRef.current?.open(note.id), 600);
+    }).catch(() => {});
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [ctx, linkedNote, opening.state, resourceId, showPage]);
 
   // The host sidebar model is built from the page's own state and memoised on its input.
   const features = ctx.sdk.workspaces?.capabilities?.sidebarFeatures;

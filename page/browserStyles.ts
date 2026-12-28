@@ -123,6 +123,42 @@ const CSS = `
   flex: none;
   opacity: 0.7;
 }
+/* Page Notes, the widget in the right panel (180 to 450 px). */
+.comp-page-notes { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--background); color: var(--foreground); }
+.comp-page-notes__bar { display: flex; flex: none; align-items: center; gap: 4px; height: var(--toolbar-height); padding: 0 6px; border-bottom: .5px solid var(--header-border, var(--border)); }
+.comp-page-notes__title { flex: 1; min-width: 0; padding: 0 6px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.comp-page-notes__tools { display: flex; flex: none; }
+.comp-page-notes__tool { display: grid; flex: none; place-items: center; width: 26px; height: 24px; border-radius: 6px; color: var(--muted-foreground); }
+:is(.comp-page-notes__tool, .comp-page-notes__row, .comp-page-notes__resolved):hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.comp-page-notes__filters, .comp-page-notes__choosing { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; }
+.comp-page-notes__choosing { justify-content: space-between; background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.comp-page-notes__resolved { height: 24px; padding: 0 8px; border-radius: 6px; color: var(--muted-foreground); }
+.comp-page-notes__resolved--on { background: color-mix(in srgb, var(--foreground) 10%, transparent); color: var(--foreground); }
+.comp-page-notes__body { display: flex; flex: 1; flex-direction: column; gap: 4px; min-height: 0; padding: 8px; overflow-y: auto; overflow-wrap: anywhere; }
+.comp-page-notes__empty { padding: 16px 12px; color: var(--muted-foreground); }
+.comp-page-notes__small { color: var(--muted-foreground); }
+.comp-page-notes__problem, .comp-note-field__error { padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.comp-page-notes__row { display: flex; gap: 8px; width: 100%; padding: 8px; border-radius: 8px; text-align: left; }
+.comp-page-notes__pin { display: grid; flex: none; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px 11px 11px 3px; background: #2563eb; color: #fff; font-size: 12px; font-weight: 700; }
+.comp-page-notes__row-text, .comp-page-notes__said-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.comp-page-notes__row-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.comp-page-notes__row-head > b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.comp-page-notes__row-head > time { flex: none; }
+.comp-page-notes__row-body { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.comp-page-notes__quote { padding: 2px 0 2px 8px; border-left: 2px solid var(--border); color: var(--muted-foreground); }
+.comp-page-notes__said { display: flex; gap: 8px; padding: 6px 0; }
+.comp-page-notes__said-delete { margin-left: auto; }
+.comp-page-notes__agent { flex: none; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--foreground) 10%, transparent); font-size: 12px; }
+.comp-page-notes__words { white-space: pre-wrap; }
+.comp-page-notes__mention { border-radius: 4px; background: color-mix(in srgb, var(--primary) 16%, transparent); font-weight: 600; }
+.comp-page-notes__link { text-decoration: underline; }
+.comp-page-notes__lines { display: flex; flex-direction: column; gap: 12px; padding: 8px; }
+.comp-page-notes__lines > i { height: 14px; border-radius: 4px; background: color-mix(in srgb, var(--foreground) 10%, transparent); }
+.comp-note-field { position: relative; display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.comp-note-field__actions { display: flex; justify-content: flex-end; gap: 6px; }
+.comp-note-field__people { max-height: 180px; padding: 4px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--popover); color: var(--popover-foreground); }
+.comp-note-field__person { padding: 5px 8px; border-radius: 6px; cursor: default; }
+.comp-note-field__person--marked { background: color-mix(in srgb, var(--foreground) 10%, transparent); }
 `;
 
 export function injectBrowserStyles(): void {

@@ -38,6 +38,44 @@ pub fn same_address(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
+/// Parameters that say who sent somebody to a page, or let somebody in. Notes are kept, and shared, without them.
+fn personal(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with("utm_")
+        || matches!(name.as_str(), "gclid" | "fbclid" | "msclkid" | "dclid" | "igshid" | "mc_eid" | "mc_cid" | "_ga" | "_gl")
+        || matches!(
+            name.as_str(),
+            "token" | "access_token" | "id_token" | "auth" | "session" | "sessionid" | "sid" | "phpsessid" | "jsessionid" | "sig" | "signature" | "password" | "code"
+        )
+}
+
+/// The page a note belongs to, for `address`: without the place inside the page and without `personal` parameters. A
+/// fragment that is itself an address (`#/inbox`) names another page and stays. `None`: no note is kept there.
+pub fn note_page(address: &str) -> Option<String> {
+    if !is_web_address(address) || has_sign_in(address) || address.len() > 8_192 {
+        return None;
+    }
+    let (whole, fragment) = address.split_once('#').unwrap_or((address, ""));
+    let (path, query) = whole.split_once('?').unwrap_or((whole, ""));
+    let rest = after_scheme(path)?;
+    let host = host_part(rest);
+    let scheme = path[..path.len() - rest.len()].to_ascii_lowercase();
+    let mut page = format!("{scheme}{}{}", host.to_ascii_lowercase(), &rest[host.len()..]);
+    if rest.len() == host.len() {
+        page.push('/');
+    }
+    let kept: Vec<&str> = query.split('&').filter(|part| !part.is_empty() && !personal(part.split('=').next().unwrap_or(""))).collect();
+    if !kept.is_empty() {
+        page.push('?');
+        page.push_str(&kept.join("&"));
+    }
+    if fragment.starts_with('/') || fragment.starts_with("!/") {
+        page.push('#');
+        page.push_str(fragment.split('?').next().unwrap_or(fragment));
+    }
+    Some(page)
+}
+
 /// The address a Browser's `url` setting means, or `None` for nothing.
 pub fn to_address(input: &str) -> Option<String> {
     let text = input.trim();
@@ -92,6 +130,17 @@ mod tests {
         assert_eq!(host_of("https://User:pw@A.example:8443/x@y"), "a.example:8443");
         assert!(has_sign_in("https://user:pw@a.example/"));
         assert!(!has_sign_in("https://a.example/x@y"));
+    }
+
+    #[test]
+    fn a_note_names_the_page_and_nobody() {
+        let page = |address| note_page(address).unwrap();
+        assert_eq!(page("HTTPS://Desk.example"), "https://desk.example/");
+        assert_eq!(page("https://desk.example/A?b=1&utm_source=x&Token=s&c=2#price"), "https://desk.example/A?b=1&c=2");
+        assert_eq!(page("https://app.example/#/inbox?token=s"), "https://app.example/#/inbox");
+        for refused in ["https://me:pw@desk.example/", "file:///x", "desk.example"] {
+            assert_eq!(note_page(refused), None, "{refused}");
+        }
     }
 
     #[test]
