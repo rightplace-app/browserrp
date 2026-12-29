@@ -74,10 +74,15 @@ describe("the keys of a browser", () => {
     expect([key("r", "KeyR", false, { metaKey: false }), key("r", "KeyR", false, { altKey: true }), key("Enter", "Enter")]).toEqual([null, null, null]);
   });
   it("do what they do elsewhere, and leave the rest to the app", () => {
-    const of = (key: string, shift = false) => commandOf({ key, shift });
+    const of = (key: string, shift = false, alt = false) => commandOf({ key, shift, alt });
+    expect(of("r", true)).toEqual({ do: "reload-fresh" });
+    expect([of("p", true), of("p", false, true)]).toEqual([{ do: "print" }, { do: "print" }]);
+    // Quick navigation, and a letter of the keyboard's own.
+    expect([of("p"), of("l", false, true)]).toEqual([null, null]);
+    expect(of("Escape")).toEqual({ do: "stop-loading" });
     expect([of("="), of("=", true), of("-"), of("0")]).toEqual([{ do: "zoom", by: 1 }, { do: "zoom", by: 1 }, { do: "zoom", by: -1 }, { do: "zoom-fit" }]);
     expect([of("["), of("[", true), of("]", true)]).toEqual([{ do: "back" }, { do: "step", by: -1 }, { do: "step", by: 1 }]);
-    expect([of("t", true), of("r", true), of("."), of("y"), of("9")]).toEqual([{ do: "reopen" }, { do: "reload" }, { do: "stop" }, { do: "history" }, { do: "tab", at: 9 }]);
+    expect([of("t", true), of("r", true), of("."), of("y"), of("9")]).toEqual([{ do: "reopen" }, { do: "reload-fresh" }, { do: "stop" }, { do: "history" }, { do: "tab", at: 9 }]);
     expect([of("t"), of("w"), of("k"), of("a"), of("z", true), of(",")]).toEqual([null, null, null, null, null, null]);
   });
 });

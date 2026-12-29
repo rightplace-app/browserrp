@@ -591,6 +591,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   );
 
   const zoomBy = useRef<(step: 1 | -1 | 0) => void>(() => {});
+  const loadingRef = useRef(false);
   const handleKey = useCallback(
     (key: PressedKey): boolean => {
       const current = tabsStateRef.current;
@@ -600,6 +601,23 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       switch (command.do) {
         case "address": openAddressBox("current"); break;
         case "reload": handle?.reload(); break;
+        case "reload-fresh": {
+          const viewId = viewIdsRef.current[current.activeId];
+          if (viewId) void sdk?.reload({ viewId, fresh: true } as { viewId: string }).catch(() => {});
+          break;
+        }
+        // Only of a website: a page that loads nothing keeps what it fetches.
+        case "stop-loading":
+          if (!loadingRef.current) return false;
+          handle?.stop();
+          break;
+        case "print": {
+          const viewId = viewIdsRef.current[current.activeId];
+          const print = (sdk as { print?(args: { viewId: string }): Promise<void> } | undefined)?.print;
+          if (!viewId || !print) return false;
+          void print({ viewId }).catch(() => {});
+          break;
+        }
         case "back": handle?.back(); break;
         case "forward": handle?.forward(); break;
         case "stop": handle?.stop(); break;
@@ -705,7 +723,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           break;
         }
         case "shortcut":
-          if (!event.alt) handleKey({ key: event.key.toLowerCase(), shift: event.shift === true });
+          handleKey({ key: event.key.length === 1 ? event.key.toLowerCase() : event.key, shift: event.shift === true, alt: event.alt === true });
           break;
         case "focus":
           setAddressBox(null);
@@ -845,6 +863,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const activeViewId = tabsState ? viewIds[tabsState.activeId] : undefined;
   const activeAddress = activeTab?.url ?? null;
   const activeLoading = activeInfo.loading;
+  loadingRef.current = activeLoading;
   useEffect(() => {
     const logins = sdk?.logins;
     if (!logins || !activeViewId || activeLoading || activeAddress === null) {
