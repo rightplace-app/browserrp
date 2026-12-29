@@ -60,6 +60,12 @@ fn a_note_remembers_how_wide_and_how_large_the_website_was() {
         kept.push(note["anchor"].is_null());
     }
     assert_eq!(kept, [false, true, false, false]);
+    let area = |width: Value, height: Value| json!({ "path": "body", "text": "", "tag": "body", "x": 0.25, "y": 0.5, "width": width, "height": height });
+    add_note(&ctx, json!({ "resourceId": "b", "page": PAGE, "anchor": area(json!(0.5), json!(0.125)), "body": "x" })).unwrap();
+    assert_eq!(listed(&ctx, PAGE)["notes"][0]["anchor"], area(json!(0.5), json!(0.125)));
+    for (width, height) in [(json!(0.5), Value::Null), (json!(2), json!(0.5)), (json!(0), json!(0.5))] {
+        assert!(add_note(&ctx, json!({ "resourceId": "b", "page": PAGE, "anchor": area(width, height), "body": "x" })).is_err());
+    }
     for view in [json!({}), json!({ "width": 10, "zoom": null }), json!({ "width": 390, "zoom": 9 }), json!({ "width": 390, "height": 9, "zoom": null }), json!("390")] {
         assert!(add_note(&ctx, json!({ "resourceId": "b", "page": PAGE, "anchor": null, "view": view, "body": "x" })).is_err(), "{view}");
     }

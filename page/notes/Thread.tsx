@@ -1,13 +1,14 @@
 // A note with its answers, as the widget and the small window beside a pin show it.
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { Bot, Trash2 } from "lucide-react";
 import { Avatar, PersonAvatar } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { sizeLabel } from "../size.js";
 import { Tip } from "../Tip.js";
-import type { NoteAuthor, NoteCalls, PageNote } from "./api.js";
+import { aboutOf, type NoteAuthor, type NoteCalls, type NotePicture, type PageNote } from "./api.js";
 import type { NotePerson } from "./link.js";
 import { NoteField } from "./NoteField.js";
+import { PictureTile, PictureWindow } from "./NotePicture.js";
 import { pieces } from "./noteText.js";
 import { Tool } from "./Tool.js";
 
@@ -37,22 +38,25 @@ interface ThreadProps {
 }
 
 export function NoteThread({ ctx, note, people, me, faces, canWrite, missing, calls, after, remove, onTyping }: ThreadProps): ReactElement {
+  const [enlarged, setEnlarged] = useState<NotePicture | null>(null);
+  const tile = (picture: NotePicture | null | undefined) => picture && <PictureTile picture={picture} onOpen={() => setEnlarged(picture)} />;
   const face = (who: NoteAuthor) => <Face ctx={ctx} who={who} mine={me !== null && who.accountId === me} faces={faces} size={26} />;
   return (
     <>
-      {note.anchor?.text && <p className="comp-page-notes__quote">{note.anchor.text}</p>}
+      {aboutOf(note.anchor) && <p className="comp-page-notes__quote">{aboutOf(note.anchor)}</p>}
       {missing && <p className="comp-page-notes__small">This part is not on the page any more.</p>}
       {note.view && <p className="comp-page-notes__small">Left at {sizeLabel(note.view)}</p>}
       {note.resolvedAt !== null && <p className="comp-page-notes__small">Resolved{note.resolvedBy ? ` by ${nameOf(note.resolvedBy, people, me)}` : ""}</p>}
-      <Said ctx={ctx} face={face(note.author)} author={note.author} name={nameOf(note.author, people, me)} at={note.createdAt} body={note.body} people={people} />
+      <Said ctx={ctx} face={face(note.author)} author={note.author} name={nameOf(note.author, people, me)} at={note.createdAt} body={note.body} people={people} picture={tile(note.picture)} />
       {note.replies.map((reply) => (
-        <Said key={reply.id} ctx={ctx} face={face(reply.author)} author={reply.author} name={nameOf(reply.author, people, me)} at={reply.createdAt} body={reply.body} people={people}
+        <Said key={reply.id} ctx={ctx} face={face(reply.author)} author={reply.author} name={nameOf(reply.author, people, me)} at={reply.createdAt} body={reply.body} people={people} picture={tile(reply.picture)}
           onDelete={canWrite ? () => remove(reply.id, "reply") : undefined} />
       ))}
       {canWrite && (
         <NoteField key={note.id} people={people} placeholder="Reply" action="Reply" onTyping={onTyping}
           onSend={async (body) => { await calls.replyToNote({ noteId: note.id, body }); await after(); }} />
       )}
+      {enlarged && <PictureWindow ctx={ctx} calls={calls} picture={enlarged} onClose={() => setEnlarged(null)} />}
     </>
   );
 }
@@ -65,7 +69,7 @@ export function Face({ ctx, who, mine, faces, size }: { ctx: AppletCtx; who: Not
   return <Avatar name={who.name} src={picture} size={size} />;
 }
 
-function Said({ ctx, face, author, name, at, body, people, onDelete }: { ctx: AppletCtx; face: ReactNode; author: NoteAuthor; name: string; at: number; body: string; people: readonly NotePerson[]; onDelete?(): void }) {
+function Said({ ctx, face, author, name, at, body, people, picture, onDelete }: { ctx: AppletCtx; face: ReactNode; author: NoteAuthor; name: string; at: number; body: string; people: readonly NotePerson[]; picture?: ReactNode; onDelete?(): void }) {
   return (
     <article className="comp-page-notes__said">
       {face}
@@ -86,6 +90,7 @@ function Said({ ctx, face, author, name, at, body, people, onDelete }: { ctx: Ap
             return <a key={index} href={piece.link} className="comp-page-notes__link" onClick={(event) => { event.preventDefault(); void ctx.sdk.openExternal?.(piece.link).catch(() => {}); }}>{piece.link}</a>;
           })}
         </p>
+        {picture}
       </div>
     </article>
   );

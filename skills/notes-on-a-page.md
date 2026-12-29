@@ -13,6 +13,9 @@ Browser reads them. The person sees them in the Page Notes panel on the right.
    make an anchor up. Say in the text which part you mean.
    A note with `view` was left while the website was shown that wide (a phone, a tablet), and that high when it has a `height`: judge it at that size.
    Give `view` only when your note is about one width.
+   A note or a reply can have a `picture`: a screenshot of the part as it looked. `getPicture` with its `id` gives the file on
+   this computer; at `coming` ask again, at `waiting` go on without it. To send one yourself, give `picture` with a file of
+   `captureTab` and its width and height.
 6. A note is plain text of at most 10,000 characters. To name somebody write `[@Name](mention:user/<accountId>)`
    with an account id you were given, never a guessed one. They get a notification, so name only people the
    person wants told.

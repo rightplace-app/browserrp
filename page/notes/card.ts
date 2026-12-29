@@ -1,14 +1,15 @@
 // A note as the card that RightPlace draws on the website, right over the note's number (`browserView.marks.card`).
 import { sizeLabel } from "../size.js";
-import type { PageNote } from "./api.js";
+import { aboutOf, type NotePicture, type PageNote, type TakenPicture } from "./api.js";
 import type { NotePerson } from "./link.js";
 import type { Draft } from "./NotePopup.js";
 import { pieces } from "./noteText.js";
 import { nameOf, timeOf } from "./Thread.js";
 
-interface Button { id: string; icon: "check" | "undo" | "trash"; label: string }
+interface Button { id: string; icon: "check" | "undo" | "trash" | "camera"; label: string }
+interface Image { id: string; src: string; label: string }
 interface Text { text: string; strong?: boolean; href?: string }
-interface Entry { id: string; name: string; badge?: string; time: string; picture?: string; text: Text[]; buttons?: Button[] }
+interface Entry { id: string; name: string; badge?: string; time: string; picture?: string; text: Text[]; images?: Image[]; buttons?: Button[] }
 export interface Card {
   title: string;
   buttons?: Button[];
@@ -16,7 +17,8 @@ export interface Card {
   quote?: string;
   lines?: string[];
   entries?: Entry[];
-  field?: { placeholder: string; action: string; hint?: string; people?: { id: string; name: string }[]; answered?: number };
+  images?: Image[];
+  field?: { tools?: Button[]; placeholder: string; action: string; hint?: string; people?: { id: string; name: string }[]; answered?: number };
   focus?: boolean;
   look: Look;
 }
@@ -57,29 +59,44 @@ export interface CardInput {
   me: string | null;
   faces: ReadonlyMap<string, string>;
   canWrite: boolean;
+  /** RightPlace can picture the part the note is about. */
+  canPicture?: boolean;
+  /** What was taken for the text that is being written. */
+  taken?: TakenPicture | null;
   alert: string | null;
   /** The sent text this card answers. */
   answered: number;
   look: Look;
 }
 
-export function noteCard({ note, draft, people, me, faces, canWrite, alert, answered, look }: CardInput): Card {
+const pictured = (picture: NotePicture | null | undefined): { images?: Image[] } =>
+  (picture?.preview ? { images: [{ id: "picture", src: picture.preview, label: "Open the screenshot" }] } : {});
+
+/** The same card for a RightPlace that knows no pictures: it refuses a card with something it does not know. */
+export const withoutPictures = ({ images: _, ...card }: Card): Card => ({
+  ...card,
+  ...(card.field ? { field: { ...card.field, tools: undefined } } : {}),
+  ...(card.entries ? { entries: card.entries.map(({ images: __, ...entry }) => entry) } : {}),
+});
+
+export function noteCard({ note, draft, people, me, faces, canWrite, canPicture, taken, alert, answered, look }: CardInput): Card {
+  const tools: Button[] = taken ? [{ id: "untake", icon: "trash", label: "Remove screenshot" }] : [{ id: "take", icon: "camera", label: "Take screenshot" }];
   const field = (placeholder: string, action: string, hint?: string) => ({
-    placeholder, action, ...(hint ? { hint } : {}), people: people.filter((one) => !one.me).map((one) => ({ id: one.accountId, name: one.name })), answered,
+    ...(canPicture ? { tools } : {}), placeholder, action, ...(hint ? { hint } : {}), people: people.filter((one) => !one.me).map((one) => ({ id: one.accountId, name: one.name })), answered,
   });
-  const common = { ...(alert ? { alert } : {}), look };
+  const common = { ...(alert ? { alert } : {}), ...(taken ? { images: [{ id: "taken", src: taken.preview, label: "Open the screenshot" }] } : {}), look };
   if (!note) {
     return {
-      ...common, title: "New note", quote: draft?.anchor.text || "The part you chose", focus: true,
+      ...common, title: "New note", quote: aboutOf(draft?.anchor) || "The part you chose", focus: true,
       field: field("Write a note. @ names somebody.", "Add note", people.length > 1 ? "Everybody who uses this Browser can read it." : undefined),
     };
   }
   const resolved = note.resolvedAt !== null;
-  const entry = (one: Pick<PageNote, "id" | "author" | "createdAt" | "body">, own: boolean): Entry => {
+  const entry = (one: Pick<PageNote, "id" | "author" | "createdAt" | "body" | "picture">, own: boolean): Entry => {
     const mine = me !== null && one.author.accountId === me;
     const picture = one.author.kind === "agent" ? undefined : (mine ? faces.get("me") : undefined) ?? faces.get(one.author.accountId ?? "");
     return {
-      id: one.id, name: nameOf(one.author, people, me), time: timeOf(one.createdAt), text: textOf(one.body, people),
+      id: one.id, name: nameOf(one.author, people, me), time: timeOf(one.createdAt), text: textOf(one.body, people), ...pictured(one.picture),
       ...(one.author.kind === "agent" ? { badge: "Agent" } : {}), ...(picture ? { picture } : {}),
       ...(own && canWrite ? { buttons: [{ id: "delete", icon: "trash" as const, label: "Delete reply" }] } : {}),
     };
@@ -88,7 +105,7 @@ export function noteCard({ note, draft, people, me, faces, canWrite, alert, answ
     ...common,
     title: `Note ${note.number}`,
     ...(canWrite ? { buttons: [resolved ? { id: "open", icon: "undo" as const, label: "Open again" } : { id: "resolve", icon: "check" as const, label: "Resolve" }, { id: "delete", icon: "trash" as const, label: "Delete note" }] } : {}),
-    ...(note.anchor?.text ? { quote: note.anchor.text } : {}),
+    ...(aboutOf(note.anchor) ? { quote: aboutOf(note.anchor) } : {}),
     lines: [note.view && `Left at ${sizeLabel(note.view)}`, resolved && `Resolved${note.resolvedBy ? ` by ${nameOf(note.resolvedBy, people, me)}` : ""}`].filter((line): line is string => !!line),
     entries: [entry(note, false), ...note.replies.map((reply) => entry(reply, true))],
     ...(canWrite ? { field: field("Reply", "Reply") } : {}),

@@ -52,8 +52,8 @@ export type FromWidget =
 
 const text = (value: unknown, most = 8192): string | null => (typeof value === "string" && value.length <= most ? value : null);
 /** A small picture; one that is larger does not fit in a message beside the rest. */
-export const picture = (value: unknown): string | null =>
-  typeof value === "string" && value.length <= 40_000 && /^data:image\/[a-z.+-]+;base64,[A-Za-z0-9+/]+=*$/.test(value) ? value : null;
+export const picture = (value: unknown, most = 40_000): string | null =>
+  typeof value === "string" && value.length <= most && /^data:image\/[a-z.+-]+;base64,[A-Za-z0-9+/]+=*$/.test(value) ? value : null;
 
 const list = (value: unknown, most: number): unknown[] => (Array.isArray(value) ? value.slice(0, most) : []);
 

@@ -6,7 +6,7 @@ import { Check, RotateCcw, Trash2, X } from "lucide-react";
 import { ConfirmProvider, useConfirm } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { noteView, type PageSize } from "../size.js";
-import type { NoteAnchor, NoteCalls, PageNote } from "./api.js";
+import { aboutOf, type NoteAnchor, type NoteCalls, type PageNote } from "./api.js";
 import type { NotePerson } from "./link.js";
 import { NoteField } from "./NoteField.js";
 import { Tool } from "./Tool.js";
@@ -96,7 +96,7 @@ function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, 
         {problem && <div role="alert" className="comp-page-notes__problem">{problem}</div>}
         {draft ? (
           <>
-            <p className="comp-page-notes__quote">{draft.anchor.text || "The part you chose"}</p>
+            <p className="comp-page-notes__quote">{aboutOf(draft.anchor) || "The part you chose"}</p>
             <NoteField people={people} placeholder="Write a note. @ names somebody." action="Add note" autoFocus onCancel={onClose} onTyping={onTyping}
               onSend={async (words) => {
                 const { id } = await calls.addNote({ page: draft.url, title: draft.title, anchor: draft.anchor, view: noteView(size, height), body: words });

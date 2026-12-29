@@ -4,7 +4,7 @@
 use rp_applet_guest::MethodError;
 use serde_json::{json, Value};
 
-use crate::Host;
+use crate::{pictures, Host};
 
 pub const NOTES: &str = "notes";
 pub const DEVICE: &str = "device";
@@ -34,8 +34,8 @@ pub fn now() -> i64 {
 
 /// Makes the tables that are not there yet.
 pub fn open(ctx: Host) -> Result<(), MethodError> {
-    ctx.op("resourceDb.migrate", json!({ "database": NOTES, "migrations": [{ "id": "001", "sql": NOTES_SCHEMA }, { "id": "002", "sql": TABS_SCHEMA }] }))?;
-    ctx.op("resourceDb.migrate", json!({ "database": DEVICE, "migrations": [{ "id": "001", "sql": DEVICE_SCHEMA }] }))?;
+    ctx.op("resourceDb.migrate", json!({ "database": NOTES, "migrations": [{ "id": "001", "sql": NOTES_SCHEMA }, { "id": "002", "sql": TABS_SCHEMA }, { "id": "003", "sql": pictures::NOTES_SCHEMA }] }))?;
+    ctx.op("resourceDb.migrate", json!({ "database": DEVICE, "migrations": [{ "id": "001", "sql": DEVICE_SCHEMA }, { "id": "002", "sql": pictures::DEVICE_SCHEMA }] }))?;
     Ok(())
 }
 

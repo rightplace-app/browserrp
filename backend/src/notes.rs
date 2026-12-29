@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 
 use crate::address::{host_of, note_page};
 use crate::db::{self, batch, now, query, DEVICE, NOTES};
+use crate::pictures;
 use crate::store::with_lock;
 use crate::{resource_id, text, Host, MethodResult};
 
@@ -63,7 +64,17 @@ fn anchor_of(value: &Value) -> Result<Option<String>, MethodError> {
     if path.is_empty() || tag.is_empty() {
         return Err(wrong());
     }
-    Ok(Some(json!({ "path": path, "text": word("text", 400)?, "tag": tag, "x": share("x")?, "y": share("y")? }).to_string()))
+    let mut anchor = json!({ "path": path, "text": word("text", 400)?, "tag": tag, "x": share("x")?, "y": share("y")? });
+    // An area the person drew: shares of the part, both or neither.
+    if !value["width"].is_null() || !value["height"].is_null() {
+        let (width, height) = (share("width")?, share("height")?);
+        if width == 0.0 || height == 0.0 {
+            return Err(wrong());
+        }
+        anchor["width"] = json!(width);
+        anchor["height"] = json!(height);
+    }
+    Ok(Some(anchor.to_string()))
 }
 
 /// How wide and how large the website was shown: `{ width, zoom }`, `zoom` in percent, null for "Fit". Nothing: as wide
@@ -171,7 +182,9 @@ pub fn list_notes(ctx: Host, params: Value) -> MethodResult {
         "SELECT * FROM note_replies WHERE note_id IN (SELECT value FROM json_each(?1)) ORDER BY created_at, id",
         json!([json!(ids).to_string()]),
     )?;
-    let reply = |row: &Value| json!({ "id": row["id"], "body": row["body"], "author": shown_author(row, "author"), "createdAt": row["created_at"], "editedAt": row["edited_at"] });
+    let pictures = pictures::of_notes(ctx, &ids)?;
+    let picture = |row: &Value| pictures.iter().find(|(entry, _)| *entry == row["id"]).map(|(_, picture)| picture.clone());
+    let reply = |row: &Value| json!({ "id": row["id"], "body": row["body"], "picture": picture(row), "author": shown_author(row, "author"), "createdAt": row["created_at"], "editedAt": row["edited_at"] });
     let note = |row: &Value| {
         let own: Vec<Value> = replies.iter().filter(|one| one["note_id"] == row["id"]).map(reply).collect();
         let place = stored_json(row, "anchor");
@@ -179,7 +192,7 @@ pub fn list_notes(ctx: Host, params: Value) -> MethodResult {
         json!({
             "id": row["id"], "page": row["page"], "title": row["title"], "number": row["number"], "anchor": anchor,
             "view": view_of(&place["view"]).ok().flatten(),
-            "body": row["body"], "author": shown_author(row, "author"), "createdAt": row["created_at"], "editedAt": row["edited_at"],
+            "body": row["body"], "picture": picture(row), "author": shown_author(row, "author"), "createdAt": row["created_at"], "editedAt": row["edited_at"],
             "resolvedAt": row["resolved_at"], "resolvedBy": if row["resolved_at"].is_null() { Value::Null } else { shown_author(row, "resolved_by") },
             "replies": own, "link": link(resource, row["id"].as_str().unwrap_or_default()),
         })
@@ -203,10 +216,14 @@ pub fn add_note(ctx: Host, params: Value) -> MethodResult {
             return Err(MethodError::coded("notes_full", "This Browser has as many notes as it can hold. Delete some first."));
         }
         let id = uuid_v4();
-        batch(ctx, NOTES, &[(
+        let picture = pictures::taken(ctx, resource, &params)?;
+        let mut rows = vec![(
             "INSERT INTO notes (id, page, title, anchor, body, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             json!([id, page, title, place, body, author().to_string(), now()]),
-        )])?;
+        )];
+        rows.extend(picture.iter().map(|one| one.row(&id, &id)));
+        batch(ctx, NOTES, &rows)?;
+        pictures::added(ctx, picture.as_ref());
         changed(ctx, resource);
         Ok(json!({ "id": id, "page": page }))
     })
@@ -229,10 +246,14 @@ pub fn reply_to_note(ctx: Host, params: Value) -> MethodResult {
         return Err(MethodError::coded("notes_full", "This note has as many replies as it can hold."));
     }
     let id = uuid_v4();
-    batch(ctx, NOTES, &[(
+    let picture = pictures::taken(ctx, resource, &params)?;
+    let mut rows = vec![(
         "INSERT INTO note_replies (id, note_id, body, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         json!([id, note, body, author().to_string(), now()]),
-    )])?;
+    )];
+    rows.extend(picture.iter().map(|one| one.row(&note, &id)));
+    batch(ctx, NOTES, &rows)?;
+    pictures::added(ctx, picture.as_ref());
     changed(ctx, resource);
     Ok(json!({ "id": id }))
 }
@@ -256,7 +277,9 @@ pub fn delete_note(ctx: Host, params: Value) -> MethodResult {
     batch(ctx, NOTES, &[
         ("DELETE FROM note_replies WHERE id = ?1 OR note_id = ?1", json!([id])),
         ("DELETE FROM notes WHERE id = ?1", json!([id])),
+        pictures::removal(id),
     ])?;
+    pictures::removed(ctx);
     changed(ctx, resource);
     Ok(json!({ "deleted": true }))
 }
