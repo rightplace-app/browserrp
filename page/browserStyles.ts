@@ -125,6 +125,9 @@ const CSS = `
 }
 /* The bar for the website's width and zoom, and what lies beside a narrow website. */
 .comp-browser-applet__beside { position: absolute; background: var(--muted); }
+/* A tab spans the page and is drawn over the edges: only what it shows, the website or a notice, takes the pointer. */
+.comp-browser-applet__tab-view { pointer-events: none; }
+.comp-browser-applet__tab-view > * { pointer-events: auto; }
 .comp-browser-applet__grip { position: absolute; display: grid; place-items: center; touch-action: none; }
 .comp-browser-applet__grip::before { content: ""; border-radius: 3px; background: color-mix(in srgb, var(--foreground) 35%, transparent); }
 .comp-browser-applet__grip:hover::before { background: var(--foreground); }

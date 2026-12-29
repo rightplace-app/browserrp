@@ -27,13 +27,16 @@ export function SizeBar({ size, laid, room, canZoom, lentBy, onSize, onBack, onC
       <MonitorSmartphone className="comp-browser-size__icon" size={16} aria-hidden />
       <SegmentedToggle className="comp-browser-size__presets" aria-label="Width" value={preset as string}
         onChange={(id: string) => { const chosen = PRESETS.find((one) => one.id === id); if (chosen) onSize({ width: chosen.width, height: null, zoom: null }); }}
-        options={PRESETS.map((one) => ({
-          value: one.id as string,
-          label: one.label,
-          title: one.width === null ? "As wide as there is room" : `${one.width} pixels`,
+        options={PRESETS.map((one) => {
           // Wider than the page, a website has to be made smaller.
-          disabled: !canZoom && one.width !== null && one.width > room,
-        }))} />
+          const disabled = !canZoom && one.width !== null && one.width > room;
+          return {
+            value: one.id as string,
+            label: one.label,
+            title: one.width === null ? "As wide as there is room" : disabled ? `${one.width} pixels. Update the app interface first: Settings, About & updates` : `${one.width} pixels`,
+            disabled,
+          };
+        })} />
       <span className="comp-browser-size__field">
         <Pixels label="Width in pixels" value={laid.site.width} limits={WIDTH} onTake={(width) => onSize({ ...size, width })} />
         <span className="comp-browser-size__unit">×</span>
