@@ -9,9 +9,6 @@ export const NOTE_OFFERS = JSON.stringify([NOTE_TYPE, "@rightplace/core:url"]);
 
 const quoted = (text: string) => text.replace(/[\\[\]]/g, "\\$&");
 
-/** For "Send to…", where RightPlace asks for no form: every form a receiver can take. */
-export const EVERY_FORM: DataWants = { types: [NOTE_TYPE], markdown: true };
-
 export function handedNote(note: PageNote, resourceId: string, wants: DataWants): DataSourceItems {
   const words = preview(note.body);
   const title = note.title || note.page;
