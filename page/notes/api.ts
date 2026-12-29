@@ -50,3 +50,9 @@ export function notesOf(ctx: AppletCtx, resourceId: string): Calls {
     resolveNote: call("resolveNote"), deleteNote: call("deleteNote"),
   } as unknown as Calls;
 }
+
+/** Tells the person at this computer of the notes that name them, each once. */
+export async function tellMentions(ctx: AppletCtx, resourceId: string): Promise<void> {
+  const methods = ctx.methods as unknown as Record<string, ((params: unknown) => Promise<unknown>) | undefined>;
+  await methods["@rightplace/browser.tellMentions"]?.({ resourceId });
+}

@@ -26,6 +26,8 @@ export interface Pin { id: string; anchor: NoteAnchor; label: string }
 export type FromPage =
   | ({ kind: "here" } & Here)
   | { kind: "gone"; from: string }
+  /** Rows of this Browser arrived from another computer. The widget belongs to no Resource, so RightPlace tells the page alone. */
+  | { kind: "arrived"; from: string }
   /** Somebody's small picture: `who` is their account, or "me" for the person at this computer. */
   | { kind: "face"; from: string; who: string; picture: string }
   | { kind: "picked"; from: string; anchor: NoteAnchor | null }
@@ -70,7 +72,7 @@ export function readFromPage(value: unknown): FromPage | null {
       });
       return { kind: "here", from, resourceId, url, title, icon: picture(said.icon), marks: said.marks === true, canWrite: said.canWrite === true, people };
     }
-    case "gone": return { kind: "gone", from };
+    case "gone": case "arrived": return { kind: said.kind, from };
     case "face": {
       const [who, drawn] = [text(said.who, 200), picture(said.picture)];
       return who && drawn ? { kind: "face", from, who, picture: drawn } : null;

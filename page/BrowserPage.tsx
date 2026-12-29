@@ -50,6 +50,7 @@ import {
 } from "./tabs.js";
 import { agentSdk, HOLD_MS } from "./agentViews.js";
 import { notesOf } from "./notes/api.js";
+import { tellMentions } from "./notes/api.js";
 import { useNotesPage, type NotesPageSide } from "./notes/useNotesPage.js";
 import { usePeople, useSmallPictures } from "./people.js";
 import { tabToTell, usePresence } from "./presence.js";
@@ -305,9 +306,19 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     };
     void ctx.sdk.dataChanges?.subscribe(reload).then(keep);
     const synced = (ctx.sdk as { resourceSync?: { onChanged?: (cb: () => void) => Promise<(() => void) | undefined> } }).resourceSync;
-    void synced?.onChanged?.(reload).then(keep, () => {});
+    let telling: number | undefined;
+    const arrived = () => {
+      reload();
+      if (!live) return;
+      notesRef.current?.arrived();
+      // Whoever a note names hears of it now, not at the next scheduled look.
+      window.clearTimeout(telling);
+      telling = window.setTimeout(() => void tellMentions(ctx, resourceId).catch(() => {}), 1000);
+    };
+    void synced?.onChanged?.(arrived).then(keep, () => {});
     return () => {
       live = false;
+      window.clearTimeout(telling);
       for (const off of offs) off();
     };
   }, [ctx, opening.state, reloadSaved, resourceId]);

@@ -40,6 +40,8 @@ interface Link {
   /** What the page told last: a pressed pin, or the pins it did not find. */
   pressed: { id: string } | null;
   missing: ReadonlySet<string>;
+  /** Grows when rows of this Browser arrived from another computer. */
+  arrived: number;
   /** Small pictures by account; "me" is the person at this computer. */
   faces: ReadonlyMap<string, string>;
   pick(): Promise<NoteAnchor | null>;
@@ -51,6 +53,7 @@ function useHere(ctx: AppletCtx): Link {
   const [shown, setShown] = useState<Here | null>(null);
   const [pressed, setPressed] = useState<{ id: string } | null>(null);
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
+  const [arrived, setArrived] = useState(0);
   const [faces, setFaces] = useState<ReadonlyMap<string, string>>(new Map());
   const now = useRef(shown);
   now.current = shown;
@@ -75,6 +78,7 @@ function useHere(ctx: AppletCtx): Link {
       if (told.kind === "gone") { now.current = null; setShown(null); endPick(null); }
       else if (told.kind === "picked") endPick(told.anchor);
       else if (told.kind === "pressed") setPressed({ id: told.id });
+      else if (told.kind === "arrived") setArrived((times) => times + 1);
       else if (told.kind === "face") setFaces((known) => (known.get(told.who) === told.picture ? known : new Map(known).set(told.who, told.picture)));
       else setMissing(new Set(told.ids));
     });
@@ -92,11 +96,11 @@ function useHere(ctx: AppletCtx): Link {
     if (now.current) say({ kind: "cancelPick", to: now.current.from });
     endPick(null);
   }, [say, endPick]);
-  return { shown, say, pressed, missing, faces, pick, cancelPick };
+  return { shown, say, pressed, missing, arrived, faces, pick, cancelPick };
 }
 
-/** The notes of one Browser, kept current. `null`: not read yet. */
-function useNotes(ctx: AppletCtx, resourceId: string, page: string | null) {
+/** The notes of one Browser, kept current. `null`: not read yet. `arrived`: read again when it changes. */
+function useNotes(ctx: AppletCtx, resourceId: string, page: string | null, arrived: number) {
   const calls = useMemo(() => notesOf(ctx, resourceId), [ctx, resourceId]);
   const [read, setRead] = useState<{ of: string | null; list: NoteList } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -111,7 +115,7 @@ function useNotes(ctx: AppletCtx, resourceId: string, page: string | null) {
       if (wanted.current === of) setFailed(true);
     }
   }, [calls]);
-  useEffect(() => { setFailed(false); void reload(); }, [reload, page]);
+  useEffect(() => { setFailed(false); void reload(); }, [reload, page, arrived]);
   // A refusal right after RightPlace started passes by itself.
   useEffect(() => {
     if (!failed) return;
@@ -147,8 +151,8 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
   const [adding, setAdding] = useState<{ anchor: NoteAnchor | null; url: string; title: string } | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const page = useNotes(ctx, here.resourceId, here.url);
-  const all = useNotes(ctx, here.resourceId, null);
+  const page = useNotes(ctx, here.resourceId, here.url, link.arrived);
+  const all = useNotes(ctx, here.resourceId, null, link.arrived);
   const shownList = scope === "page" ? page : all;
   const { say, pressed, missing, faces } = link;
   // Whether the pins stand on the page: this person's own choice, the same in every window.

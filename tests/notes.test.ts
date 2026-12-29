@@ -39,6 +39,13 @@ describe("a note's text", () => {
   });
 });
 
+describe("rows from another computer", () => {
+  it("are told by the view they arrived in", () => {
+    expect(readFromPage({ kind: "arrived", from: "v" })).toEqual({ kind: "arrived", from: "v" });
+    expect(readFromPage({ kind: "arrived" })).toBeNull();
+  });
+});
+
 describe("what the page and the widget tell each other", () => {
   const anchor = { path: "#a", text: "A", tag: "p", x: 0, y: 1 };
   it("reads what fits", () => {

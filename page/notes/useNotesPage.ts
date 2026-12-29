@@ -31,6 +31,8 @@ export interface NotesPageSide {
   heard(viewId: string | undefined, event: BrowserViewEventLike): void;
   /** Open this note in the widget. */
   open(id: string): void;
+  /** Rows came from another computer: the widget reads again. */
+  arrived(): void;
 }
 
 /** This Browser page's side of the notes: it says what it shows, draws the pins and lets a part be chosen. */
@@ -115,7 +117,9 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
     });
   }, [views, enabled, sdk]);
 
-  const side = useRef<NotesPageSide>({ open: (id) => say.current({ kind: "pressed", from: from.current, id }), heard: (id, event) => {
+  const side = useRef<NotesPageSide>({ open: (id) => say.current({ kind: "pressed", from: from.current, id }), arrived: () => {
+    if (now.current.enabled) say.current({ kind: "arrived", from: from.current });
+  }, heard: (id, event) => {
     if (!now.current.enabled || id !== now.current.viewId) return;
     if (event.type === "mark") say.current({ kind: "pressed", from: from.current, id: event.id });
     else if (event.type === "marks") say.current({ kind: "missing", from: from.current, ids: event.missing });
