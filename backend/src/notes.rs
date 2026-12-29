@@ -66,6 +66,30 @@ fn anchor_of(value: &Value) -> Result<Option<String>, MethodError> {
     Ok(Some(json!({ "path": path, "text": word("text", 400)?, "tag": tag, "x": share("x")?, "y": share("y")? }).to_string()))
 }
 
+/// How wide and how large the website was shown: `{ width, zoom }`, `zoom` in percent, null for "Fit". Nothing: as wide
+/// as there was room, and such a note belongs to every width.
+fn view_of(value: &Value) -> Result<Option<Value>, MethodError> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let wrong = || MethodError::invalid("view is { width: 240 to 3840, zoom: 25 to 500 or null }");
+    let width = value["width"].as_i64().filter(|width| (240..=3840).contains(width)).ok_or_else(wrong)?;
+    let zoom = match &value["zoom"] {
+        Value::Null => Value::Null,
+        zoom => json!(zoom.as_i64().filter(|zoom| (25..=500).contains(zoom)).ok_or_else(wrong)?),
+    };
+    Ok(Some(json!({ "width": width, "zoom": zoom })))
+}
+
+/// What is stored of a note's place: its part of the page with the view beside it. A version without views reads the
+/// part alone, and a place without a part as the whole page.
+fn place_of(anchor: Option<String>, view: Option<Value>) -> Option<String> {
+    let Some(view) = view else { return anchor };
+    let mut place = anchor.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| json!({}));
+    place["view"] = view;
+    Some(place.to_string())
+}
+
 fn stored_json(row: &Value, key: &str) -> Value {
     row[key].as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or(Value::Null)
 }
@@ -145,9 +169,11 @@ pub fn list_notes(ctx: Host, params: Value) -> MethodResult {
     let reply = |row: &Value| json!({ "id": row["id"], "body": row["body"], "author": shown_author(row, "author"), "createdAt": row["created_at"], "editedAt": row["edited_at"] });
     let note = |row: &Value| {
         let own: Vec<Value> = replies.iter().filter(|one| one["note_id"] == row["id"]).map(reply).collect();
-        let anchor = anchor_of(&stored_json(row, "anchor")).ok().flatten().and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        let place = stored_json(row, "anchor");
+        let anchor = anchor_of(&place).ok().flatten().and_then(|text| serde_json::from_str::<Value>(&text).ok());
         json!({
             "id": row["id"], "page": row["page"], "title": row["title"], "number": row["number"], "anchor": anchor,
+            "view": view_of(&place["view"]).ok().flatten(),
             "body": row["body"], "author": shown_author(row, "author"), "createdAt": row["created_at"], "editedAt": row["edited_at"],
             "resolvedAt": row["resolved_at"], "resolvedBy": if row["resolved_at"].is_null() { Value::Null } else { shown_author(row, "resolved_by") },
             "replies": own, "link": link(resource, row["id"].as_str().unwrap_or_default()),
@@ -162,7 +188,7 @@ pub fn add_note(ctx: Host, params: Value) -> MethodResult {
     let resource = resource_id(&params)?;
     let address = text(&params, "page").ok_or_else(|| MethodError::invalid("page is required"))?;
     let page = note_page(address).ok_or_else(|| MethodError::invalid("no note can be kept for this address"))?;
-    let (body, anchor) = (body_of(&params)?, anchor_of(&params["anchor"])?);
+    let (body, place) = (body_of(&params)?, place_of(anchor_of(&params["anchor"])?, view_of(&params["view"])?));
     let title = cut(params["title"].as_str().unwrap_or_default(), MOST_TITLE);
     db::open(ctx)?;
     with_lock(ctx, resource, || {
@@ -174,7 +200,7 @@ pub fn add_note(ctx: Host, params: Value) -> MethodResult {
         let id = uuid_v4();
         batch(ctx, NOTES, &[(
             "INSERT INTO notes (id, page, title, anchor, body, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            json!([id, page, title, anchor, body, author().to_string(), now()]),
+            json!([id, page, title, place, body, author().to_string(), now()]),
         )])?;
         changed(ctx, resource);
         Ok(json!({ "id": id, "page": page }))

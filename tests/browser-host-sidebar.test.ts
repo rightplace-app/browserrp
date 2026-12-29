@@ -50,6 +50,13 @@ describe("buildBrowserSidebarModel", () => {
     expect(tabs(build()).reorderable).toBe(true);
   });
 
+  it("opens and closes the bar for width and zoom, where there is a website", () => {
+    const button = (model: ReturnType<typeof build>) => (model?.toolbar?.items ?? []).find((item) => "id" in item && item.id === "size");
+    expect(button(build())).toBeUndefined();
+    expect(button(build({ sizeOpen: false }))).toEqual({ type: "button", id: "size", icon: "MonitorSmartphone", label: "Width and zoom", pressed: false });
+    expect(button(build({ sizeOpen: true }))).toMatchObject({ pressed: true });
+  });
+
   it("offers to fill a saved login only when the active site has one", () => {
     const ids = (model: ReturnType<typeof build>) => (model?.toolbar?.items ?? []).map((item) => ("id" in item ? item.id : item.type));
     expect(ids(build())).not.toContain("fillLogin");

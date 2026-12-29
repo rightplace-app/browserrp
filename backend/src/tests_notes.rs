@@ -42,6 +42,29 @@ fn a_note_keeps_its_place_author_and_answers() {
 }
 
 #[test]
+fn a_note_remembers_how_wide_and_how_large_the_website_was() {
+    let (ctx, _) = host();
+    as_person("ann", "Ann");
+    let part = json!({ "path": "#buy", "text": "Buy now", "tag": "button", "x": 0.25, "y": 1 });
+    let mut kept = Vec::new();
+    for (anchor, view) in [
+        (part.clone(), json!({ "width": 390, "zoom": 125 })),
+        (Value::Null, json!({ "width": 1440, "zoom": null })),
+        (part.clone(), Value::Null),
+    ] {
+        add_note(&ctx, json!({ "resourceId": "b", "page": PAGE, "title": "Chairs", "anchor": anchor, "view": view, "body": "x" })).unwrap();
+        let note = listed(&ctx, PAGE)["notes"][0].clone();
+        assert_eq!((&note["anchor"]["path"], &note["view"]), (&anchor["path"], &view));
+        assert!(note["anchor"].get("view").is_none(), "the part goes to RightPlace as it was given");
+        kept.push(note["anchor"].is_null());
+    }
+    assert_eq!(kept, [false, true, false]);
+    for view in [json!({}), json!({ "width": 10, "zoom": null }), json!({ "width": 390, "zoom": 9 }), json!("390")] {
+        assert!(add_note(&ctx, json!({ "resourceId": "b", "page": PAGE, "anchor": null, "view": view, "body": "x" })).is_err(), "{view}");
+    }
+}
+
+#[test]
 fn what_is_no_note_is_refused() {
     let (ctx, _) = host();
     as_person("ann", "Ann");

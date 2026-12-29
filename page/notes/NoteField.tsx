@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { Button, Textarea } from "@rightplace/ui";
 import type { NotePerson } from "./link.js";
 import { asked, choices, stored, tokenFor, type Mention } from "./noteText.js";
@@ -11,12 +11,14 @@ interface Props {
   action: string;
   autoFocus?: boolean;
   onCancel?(): void;
+  /** There is text in the field that was not sent, or not any more. */
+  onTyping?(typing: boolean): void;
   /** Rejects when it was not stored: the text then stays. */
   onSend(body: string): Promise<unknown>;
 }
 
 /** A text field that knows people: "@" offers them. */
-export function NoteField({ people, placeholder, action, autoFocus, onCancel, onSend }: Props): ReactElement {
+export function NoteField({ people, placeholder, action, autoFocus, onCancel, onTyping, onSend }: Props): ReactElement {
   const [text, setText] = useState("");
   const [mentions, setMentions] = useState<Mention[]>([]);
   const [asking, setAsking] = useState<{ query: string; from: number } | null>(null);
@@ -24,6 +26,10 @@ export function NoteField({ people, placeholder, action, autoFocus, onCancel, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const typing = text.trim() !== "";
+  const tell = useRef(onTyping);
+  tell.current = onTyping;
+  useEffect(() => { tell.current?.(typing); return () => tell.current?.(false); }, [typing]);
   const listId = useId();
   const offered = asking ? choices(people, asking.query) : [];
   const at = Math.min(marked, offered.length - 1);
@@ -91,7 +97,7 @@ export function NoteField({ people, placeholder, action, autoFocus, onCancel, on
           ))}
         </div>
       )}
-      <Textarea ref={field} className="comp-note-field__text" rows={3} value={text} placeholder={placeholder} autoFocus={autoFocus} aria-label={placeholder}
+      <Textarea ref={field} className="comp-note-field__text" rows={action === "Reply" ? 2 : 3} value={text} placeholder={placeholder} autoFocus={autoFocus} aria-label={placeholder}
         role="combobox" aria-expanded={offered.length > 0} aria-controls={offered.length > 0 ? listId : undefined}
         aria-activedescendant={offered.length > 0 ? `${listId}-${at}` : undefined}
         onChange={(event) => { setText(event.target.value); look(); }} onKeyUp={look} onClick={look} onBlur={() => setAsking(null)} onKeyDown={onKeyDown} />

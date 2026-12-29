@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "portable",
   "id": "@rightplace/browser",
-  "version": "0.20.1",
+  "version": "0.21.0",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.20",
@@ -1418,6 +1418,34 @@
                   ],
                   "additionalProperties": false
                 },
+                "view": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "width": {
+                      "type": "integer",
+                      "minimum": 240,
+                      "maximum": 3840
+                    },
+                    "zoom": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 25,
+                      "maximum": 500,
+                      "description": "In percent; null fits the website into the page."
+                    }
+                  },
+                  "required": [
+                    "width",
+                    "zoom"
+                  ],
+                  "additionalProperties": false,
+                  "description": "How wide and how large the website was shown when the note was left; null: any width."
+                },
                 "body": {
                   "type": "string"
                 },
@@ -1680,6 +1708,34 @@
             ],
             "additionalProperties": false,
             "description": "A part of the page as RightPlace named it. Leave it out."
+          },
+          "view": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "width": {
+                "type": "integer",
+                "minimum": 240,
+                "maximum": 3840
+              },
+              "zoom": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 25,
+                "maximum": 500,
+                "description": "In percent; null fits the website into the page."
+              }
+            },
+            "required": [
+              "width",
+              "zoom"
+            ],
+            "additionalProperties": false,
+            "description": "How wide and how large the website was shown. Leave it out for a note about every width."
           },
           "body": {
             "type": "string",

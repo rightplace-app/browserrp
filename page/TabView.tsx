@@ -8,6 +8,7 @@ import {
   type BrowserViewSdkLike,
 } from "@rightplace/ui";
 import { hostOf, isWebAddress } from "./address.js";
+import type { Laid } from "./size.js";
 import type { BrowserTab } from "./tabs.js";
 
 export interface TabHandle {
@@ -24,12 +25,18 @@ export interface TabViewProps {
   tab: BrowserTab;
   visible: boolean;
   sdk: BrowserViewSdkLike;
+  /** How wide and how large the website is shown; null: as wide as there is room. */
+  laid: Laid | null;
   onTabEvent: (tabId: string, event: BrowserViewEventLike) => void;
   register: (tabId: string, handle: TabHandle | null) => void;
   /** The host's id of this tab's view as it opens, and null as it closes (for the
    *  sidebar's hover card picture, which the host draws). */
   onViewId?: (tabId: string, viewId: string | null) => void;
 }
+
+/** An older RightPlace shows websites at their own size only. */
+export const zoomOf = (sdk: BrowserViewSdkLike | undefined) =>
+  (sdk as { zoom?(args: { viewId: string; zoom: number }): Promise<void> } | undefined)?.zoom;
 
 interface Failure {
   url: string;
@@ -41,15 +48,27 @@ interface Failure {
  * visible one is shown to the native view layer. State and notices are moved from the
  * single-view BrowserPage unchanged.
  */
-export default function TabView({ tab, visible, sdk, onTabEvent, register, onViewId }: TabViewProps) {
+export default function TabView({ tab, visible, sdk, laid, onTabEvent, register, onViewId }: TabViewProps) {
   const onViewIdRef = useRef(onViewId);
   onViewIdRef.current = onViewId;
+  // A new view shows its website at its own size.
+  const [viewId, setViewId] = useState<string | null>(null);
+  const zoomed = useRef<{ viewId: string | null; zoom: number }>({ viewId: null, zoom: 1 });
+  const zoom = laid?.zoom ?? 1;
+  useEffect(() => {
+    const before = zoomed.current.viewId === viewId ? zoomed.current.zoom : 1;
+    zoomed.current = { viewId, zoom: before };
+    if (viewId === null || before === zoom) return;
+    zoomed.current.zoom = zoom;
+    void zoomOf(sdk)?.({ viewId, zoom }).catch(() => {});
+  }, [sdk, viewId, zoom]);
   // The same SDK, telling the page which view id belongs to this tab.
   const tabSdk = useMemo<BrowserViewSdkLike>(() => {
     const wrapped = Object.create(sdk) as BrowserViewSdkLike;
     wrapped.open = async (args) => {
       // The tab's own id names the view, so this Applet's backend finds it for an agent.
       const opened = await sdk.open({ ...args, key: tab.id } as typeof args);
+      setViewId(opened.viewId);
       onViewIdRef.current?.(tab.id, opened.viewId);
       return opened;
     };
@@ -160,7 +179,8 @@ export default function TabView({ tab, visible, sdk, onTabEvent, register, onVie
         visible={visible && !covered}
         onEvent={onEvent}
         onError={setRefusal}
-        className="absolute inset-0"
+        className={laid ? "absolute inset-y-0" : "absolute inset-0"}
+        style={laid ? { left: `calc(50% - ${laid.width / 2}px)`, width: laid.width } : undefined}
       />
       {visible && covered && (
         <div className="comp-browser-applet__notice absolute inset-0 flex items-center justify-center bg-background p-6">

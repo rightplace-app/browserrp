@@ -38,23 +38,23 @@ describe("rows from another computer", () => {
 });
 
 describe("what the page and the widget tell each other", () => {
-  const anchor = { path: "#a", text: "A", tag: "p", x: 0, y: 1 };
   it("reads what fits", () => {
     expect(readFromPage({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", marks: true, canWrite: true, people: [{ accountId: "b", name: "Ben" }, { name: 3 }] }))
-      .toEqual({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", icon: null, marks: true, canWrite: true, people: [{ accountId: "b", name: "Ben", me: false }] });
-    expect(readFromWidget({ kind: "pins", to: "v", url: "https://a/", pins: [{ id: "n", anchor, label: "1" }, { id: "x", anchor: { ...anchor, x: 9 }, label: "2" }], hot: null }, "v"))
-      .toEqual({ kind: "pins", to: "v", url: "https://a/", pins: [{ id: "n", anchor, label: "1" }], hot: null });
+      .toEqual({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", icon: null, marks: true, size: { width: null, zoom: null }, canWrite: true, people: [{ accountId: "b", name: "Ben", me: false }] });
+    expect(readFromPage({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", size: { width: 390, zoom: "big" } })).toMatchObject({ size: { width: 390, zoom: null } });
+    expect(readFromWidget({ kind: "show", to: "v", id: "n", url: "https://a/" }, "v")).toEqual({ kind: "show", to: "v", id: "n", url: "https://a/" });
+    expect(readFromWidget({ kind: "hot", to: "v", id: null }, "v")).toEqual({ kind: "hot", to: "v", id: null });
   });
   it("leaves the rest", () => {
     for (const wrong of [null, 1, {}, { kind: "here", from: "v" }, { kind: "open", from: "v" }]) expect(readFromPage(wrong)).toBeNull();
     expect(readFromWidget({ kind: "pick", to: "other" }, "v")).toBeNull();
-    expect(readFromWidget({ kind: "go", to: "v", url: "javascript:alert(1)" }, "v")).toBeNull();
+    expect(readFromWidget({ kind: "show", to: "v", id: "n", url: "javascript:alert(1)" }, "v")).toBeNull();
   });
 });
 
 describe("a note handed to another Applet", () => {
   const note: PageNote = {
-    id: "n1", page: "https://desk.example/chairs", title: "Chairs [new]", anchor: { path: "#buy", text: "Buy  now", tag: "a", x: 0, y: 0 }, number: 2,
+    id: "n1", page: "https://desk.example/chairs", title: "Chairs [new]", anchor: { path: "#buy", text: "Buy  now", tag: "a", x: 0, y: 0 }, view: null, number: 2,
     body: "[@Ben](mention:user/ben) is this the price?", author: { kind: "user", accountId: "ann", name: "Ann" }, createdAt: 1, editedAt: null, resolvedAt: null, resolvedBy: null, replies: [],
     link: "https://rightplace.app/open#/resource/b?item=note:n1",
   };

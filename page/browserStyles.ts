@@ -123,6 +123,22 @@ const CSS = `
   flex: none;
   opacity: 0.7;
 }
+/* The bar for the website's width and zoom, and what lies beside a narrow website. */
+.comp-browser-applet__beside { position: absolute; top: 0; bottom: 0; background: var(--muted); }
+.comp-browser-size { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; height: var(--toolbar-height); padding: 0 8px; overflow: hidden; border-bottom: .5px solid var(--header-border, var(--border)); background: var(--background); container-type: inline-size; }
+.comp-browser-size__icon, .comp-browser-size__presets, .comp-browser-size__field, .comp-browser-size__close { flex: none; }
+.comp-browser-size__field { display: flex; align-items: center; gap: 4px; }
+.comp-browser-size__width { width: 58px; height: 24px; padding: 0 6px; text-align: right; }
+.comp-browser-size__unit { color: var(--muted-foreground); }
+.comp-browser-size__zoom { flex: none; width: auto; min-width: 84px; height: 24px; padding: 0 8px; }
+.comp-browser-size__space { flex: 1; min-width: 0; }
+.comp-browser-size__lent { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
+.comp-browser-size__lent-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 520px) { .comp-browser-size__icon, .comp-browser-size__unit, .comp-browser-size__lent-text { display: none; } }
+/* The small window beside a pin. */
+.comp-note-popup { position: fixed; z-index: 40; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; outline: none; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 12px 32px oklch(0 0 0 / 28%); }
+.comp-note-popup > .comp-page-notes__body { flex: 0 1 auto; }
+.comp-page-notes__heading { padding: 10px 8px 2px; color: var(--muted-foreground); font-weight: 600; }
 /* Page Notes, the widget in the right panel (180 to 450 px). */
 .comp-page-notes { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--background); color: var(--foreground); }
 .comp-page-notes__bar { display: flex; flex: none; align-items: center; gap: 4px; height: var(--toolbar-height); padding: 0 6px; border-bottom: .5px solid var(--header-border, var(--border)); }

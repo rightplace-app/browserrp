@@ -1,0 +1,98 @@
+// A note with its answers, as the widget and the small window beside a pin show it.
+import type { ReactElement, ReactNode } from "react";
+import { Bot, Trash2 } from "lucide-react";
+import { Avatar, PersonAvatar } from "@rightplace/ui";
+import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import { sizeLabel } from "../size.js";
+import type { NoteAuthor, NoteCalls, PageNote } from "./api.js";
+import type { NotePerson } from "./link.js";
+import { NoteField } from "./NoteField.js";
+import { pieces } from "./noteText.js";
+
+/** How a name is shown: the reader is "You". */
+export function nameOf(who: NoteAuthor, people: readonly NotePerson[], me: string | null): string {
+  if (who.kind !== "user") return who.name;
+  const known = people.find((one) => one.accountId === who.accountId);
+  return known?.me || (me !== null && who.accountId === me) ? "You" : known?.name ?? who.name;
+}
+
+interface ThreadProps {
+  ctx: AppletCtx;
+  note: PageNote;
+  people: readonly NotePerson[];
+  /** The account of who reads. */
+  me: string | null;
+  /** Small pictures by account; "me" is the person at this computer. */
+  faces: ReadonlyMap<string, string>;
+  canWrite: boolean;
+  /** Its part is not on the page any more. */
+  missing: boolean;
+  calls: NoteCalls;
+  /** Reads the notes again. */
+  after(): Promise<unknown>;
+  remove(id: string, what: "note" | "reply"): void;
+  onTyping?(typing: boolean): void;
+}
+
+export function NoteThread({ ctx, note, people, me, faces, canWrite, missing, calls, after, remove, onTyping }: ThreadProps): ReactElement {
+  const face = (who: NoteAuthor) => <Face ctx={ctx} who={who} mine={me !== null && who.accountId === me} faces={faces} size={26} />;
+  return (
+    <>
+      {note.anchor?.text && <p className="comp-page-notes__quote">{note.anchor.text}</p>}
+      {missing && <p className="comp-page-notes__small">This part is not on the page any more.</p>}
+      {note.view && <p className="comp-page-notes__small">Left at {sizeLabel(note.view)}</p>}
+      {note.resolvedAt !== null && <p className="comp-page-notes__small">Resolved{note.resolvedBy ? ` by ${nameOf(note.resolvedBy, people, me)}` : ""}</p>}
+      <Said ctx={ctx} face={face(note.author)} author={note.author} name={nameOf(note.author, people, me)} at={note.createdAt} body={note.body} people={people} />
+      {note.replies.map((reply) => (
+        <Said key={reply.id} ctx={ctx} face={face(reply.author)} author={reply.author} name={nameOf(reply.author, people, me)} at={reply.createdAt} body={reply.body} people={people}
+          onDelete={canWrite ? () => remove(reply.id, "reply") : undefined} />
+      ))}
+      {canWrite && (
+        <NoteField key={note.id} people={people} placeholder="Reply" action="Reply" onTyping={onTyping}
+          onSend={async (body) => { await calls.replyToNote({ noteId: note.id, body }); await after(); }} />
+      )}
+    </>
+  );
+}
+
+/** Who wrote it. An agent has its own mark, never its person's picture. */
+export function Face({ ctx, who, mine, faces, size }: { ctx: AppletCtx; who: NoteAuthor; mine: boolean; faces: ReadonlyMap<string, string>; size: number }) {
+  if (who.kind === "agent") return <span className="comp-page-notes__robot" style={{ width: size, height: size }} aria-hidden><Bot size={Math.round(size * 0.6)} /></span>;
+  const picture = (mine ? faces.get("me") : undefined) ?? faces.get(who.accountId ?? "");
+  if (mine && !picture) return <PersonAvatar ctx={ctx} person="me" size={size} />;
+  return <Avatar name={who.name} src={picture} size={size} />;
+}
+
+function Said({ ctx, face, author, name, at, body, people, onDelete }: { ctx: AppletCtx; face: ReactNode; author: NoteAuthor; name: string; at: number; body: string; people: readonly NotePerson[]; onDelete?(): void }) {
+  return (
+    <article className="comp-page-notes__said">
+      {face}
+      <div className="comp-page-notes__said-text">
+        <div className="comp-page-notes__row-head">
+          <b>{name}</b>{author.kind === "agent" && <span className="comp-page-notes__agent">Agent</span>}<Time at={at} />
+          {onDelete && <button type="button" className="comp-page-notes__tool comp-page-notes__said-delete" aria-label="Delete reply" title="Delete reply" onClick={onDelete}><Trash2 size={14} aria-hidden /></button>}
+        </div>
+        <p className="comp-page-notes__words">
+          {pieces(body).map((piece, index) => {
+            if ("text" in piece) return <span key={index}>{piece.text}</span>;
+            if ("mention" in piece) {
+              const known = people.find((one) => one.accountId === piece.accountId);
+              return <span key={index} className="comp-page-notes__mention">{known ? `@${known.name}` : piece.mention}</span>;
+            }
+            return <a key={index} href={piece.link} className="comp-page-notes__link" onClick={(event) => { event.preventDefault(); void ctx.sdk.openExternal?.(piece.link).catch(() => {}); }}>{piece.link}</a>;
+          })}
+        </p>
+      </div>
+    </article>
+  );
+}
+
+export function Time({ at }: { at: number }) {
+  const date = new Date(at);
+  const today = date.toDateString() === new Date().toDateString();
+  return (
+    <time className="comp-page-notes__small" dateTime={date.toISOString()} title={date.toLocaleString()}>
+      {today ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : date.toLocaleDateString([], { month: "short", day: "numeric" })}
+    </time>
+  );
+}

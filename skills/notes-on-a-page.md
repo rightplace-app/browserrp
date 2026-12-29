@@ -11,6 +11,8 @@ Browser reads them. The person sees them in the Page Notes panel on the right.
 4. `replyToNote` to answer. `resolveNote` only when what the note asks for is done, or the person says so.
 5. `addNote` with the page's address and a short `body`. Without `anchor` it is about the whole page; do not
    make an anchor up. Say in the text which part you mean.
+   A note with `view` was left while the website was shown that wide (a phone, a tablet): judge it at that width.
+   Give `view` only when your note is about one width.
 6. A note is plain text of at most 10,000 characters. To name somebody write `[@Name](mention:user/<accountId>)`
    with an account id you were given, never a guessed one. They get a notification, so name only people the
    person wants told.

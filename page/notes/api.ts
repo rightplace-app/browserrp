@@ -3,6 +3,8 @@ import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 
 /** A part of a page, as RightPlace named it (`browserView.marks.pick`). */
 export interface NoteAnchor { path: string; text: string; tag: string; x: number; y: number }
+/** `zoom` in percent; null fits the website into the page. */
+export interface NoteView { width: number; zoom: number | null }
 export interface NoteAuthor { kind: "user" | "agent"; accountId?: string | null; name: string }
 export interface NoteReply { id: string; body: string; author: NoteAuthor; createdAt: number; editedAt: number | null }
 export interface PageNote {
@@ -12,6 +14,8 @@ export interface PageNote {
   title: string;
   /** Null: about the whole page. */
   anchor: NoteAnchor | null;
+  /** How the website was shown when it was left. Null: it belongs to every width. */
+  view: NoteView | null;
   /** What stands on its pin: its place among the notes of its page. */
   number: number;
   body: string;
@@ -29,9 +33,9 @@ export interface NoteList { page: string | null; me?: string | null; notes: Page
 
 export const NOTES_CHANGED = "@rightplace/browser.updated";
 
-interface Calls {
+export interface NoteCalls {
   listNotes(params: { page?: string }): Promise<NoteList>;
-  addNote(params: { page: string; title: string; anchor: NoteAnchor | null; body: string }): Promise<{ id: string }>;
+  addNote(params: { page: string; title: string; anchor: NoteAnchor | null; view: NoteView | null; body: string }): Promise<{ id: string }>;
   replyToNote(params: { noteId: string; body: string }): Promise<{ id: string }>;
   resolveNote(params: { noteId: string; resolved: boolean }): Promise<unknown>;
   /** A note with its replies, or one reply. */
@@ -39,16 +43,16 @@ interface Calls {
 }
 
 /** The calls, for one Browser. */
-export function notesOf(ctx: AppletCtx, resourceId: string): Calls {
+export function notesOf(ctx: AppletCtx, resourceId: string): NoteCalls {
   const methods = ctx.methods as unknown as Record<string, ((params: unknown) => Promise<unknown>) | undefined>;
-  const call = (verb: keyof Calls) => (params: object) => {
+  const call = (verb: keyof NoteCalls) => (params: object) => {
     const method = methods[`@rightplace/browser.${verb}`];
     return typeof method === "function" ? method({ resourceId, ...params }) : Promise.reject(new Error(`${verb} is not available`));
   };
   return {
     listNotes: call("listNotes"), addNote: call("addNote"), replyToNote: call("replyToNote"),
     resolveNote: call("resolveNote"), deleteNote: call("deleteNote"),
-  } as unknown as Calls;
+  } as unknown as NoteCalls;
 }
 
 /** Tells the person at this computer of the notes that name them, each once. */
