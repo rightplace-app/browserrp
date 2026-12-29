@@ -144,6 +144,7 @@ const CSS = `
 .comp-browser-size__unit { color: var(--muted-foreground); }
 .comp-browser-size__zoom { flex: none; width: auto; min-width: 84px; height: 24px; padding: 0 8px; }
 .comp-browser-size__space { flex: 1; min-width: 0; }
+.comp-browser-size__old { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
 .comp-browser-size__lent { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
 .comp-browser-size__lent-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 560px) { .comp-browser-size__icon, .comp-browser-size__lent-text { display: none; } }

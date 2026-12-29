@@ -1221,7 +1221,6 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         <SizeBar
           size={size}
           laid={laid ?? layOut(size, room ?? { width: 0, height: 0 }, canZoom)}
-          room={room?.width ?? 0}
           canZoom={canZoom}
           lentBy={lent?.note ?? null}
           onSize={(next) => void choose(next)}

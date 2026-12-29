@@ -6,8 +6,6 @@ import { HEIGHT, PRESETS, WIDTH, ZOOMS, zoomLabel, type Laid, type PageSize } fr
 interface Props {
   size: PageSize;
   laid: Laid;
-  /** Pixels there are for the website. */
-  room: number;
   /** This RightPlace can show a website larger or smaller. */
   canZoom: boolean;
   /** The number of the note whose width and zoom are shown for now. */
@@ -18,7 +16,7 @@ interface Props {
 }
 
 /** Above the website: how wide it is laid out and how large it is shown. */
-export function SizeBar({ size, laid, room, canZoom, lentBy, onSize, onBack, onClose }: Props): ReactElement {
+export function SizeBar({ size, laid, canZoom, lentBy, onSize, onBack, onClose }: Props): ReactElement {
   const preset = PRESETS.find((one) => one.width === size.width)?.id ?? "own";
   // The bar offers steps; a note may have been left at another.
   const steps = size.zoom !== null && !(ZOOMS as readonly number[]).includes(size.zoom) ? [...ZOOMS, size.zoom].sort((a, b) => a - b) : ZOOMS;
@@ -27,16 +25,11 @@ export function SizeBar({ size, laid, room, canZoom, lentBy, onSize, onBack, onC
       <MonitorSmartphone className="comp-browser-size__icon" size={16} aria-hidden />
       <SegmentedToggle className="comp-browser-size__presets" aria-label="Width" value={preset as string}
         onChange={(id: string) => { const chosen = PRESETS.find((one) => one.id === id); if (chosen) onSize({ width: chosen.width, height: null, zoom: null }); }}
-        options={PRESETS.map((one) => {
-          // Wider than the page, a website has to be made smaller.
-          const disabled = !canZoom && one.width !== null && one.width > room;
-          return {
-            value: one.id as string,
-            label: one.label,
-            title: one.width === null ? "As wide as there is room" : disabled ? `${one.width} pixels. Update the app interface first: Settings, About & updates` : `${one.width} pixels`,
-            disabled,
-          };
-        })} />
+        options={PRESETS.map((one) => ({
+          value: one.id as string,
+          label: one.label,
+          title: one.width === null ? "As wide as there is room" : `${one.width} pixels`,
+        }))} />
       <span className="comp-browser-size__field">
         <Pixels label="Width in pixels" value={laid.site.width} limits={WIDTH} onTake={(width) => onSize({ ...size, width })} />
         <span className="comp-browser-size__unit">×</span>
@@ -50,6 +43,10 @@ export function SizeBar({ size, laid, room, canZoom, lentBy, onSize, onBack, onC
             {steps.map((zoom) => <SelectItem key={zoom} value={String(zoom)}>{zoomLabel(zoom)}</SelectItem>)}
           </SelectContent>
         </Select>
+      )}
+      {/* An app from before `browserView.zoom` shows it as wide as there is room; the choice stays for the day it can. */}
+      {!canZoom && size.width !== null && size.width > laid.site.width && (
+        <span className="comp-browser-size__old">{`To see ${size.width} made smaller to fit, update the app interface: Settings, About & updates`}</span>
       )}
       <span className="comp-browser-size__space" />
       {lentBy !== null ? (
