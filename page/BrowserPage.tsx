@@ -53,6 +53,7 @@ import { agentSdk, HOLD_MS } from "./agentViews.js";
 import { notesOf, tellMentions } from "./notes/api.js";
 import { useNotesPage, type NotesPageSide } from "./notes/useNotesPage.js";
 import { SizeBar } from "./SizeBar.js";
+import { SizeFrame } from "./SizeFrame.js";
 import { FULL, layOut, NO_CHOICE, readChoice, type PageSize } from "./size.js";
 import { usePeople, useSmallPictures } from "./people.js";
 import { tabToTell, usePresence } from "./presence.js";
@@ -862,7 +863,9 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   // How wide and how large websites are shown: this person's choice for this Browser, or for a while that of a note.
   const [choice, setChoice] = useSharedSetting(ctx, { appletId: BROWSER_APPLET_ID, name: "page-size", fallback: NO_CHOICE, parse: readChoice });
   const [lent, setLent] = useState<{ size: PageSize; note: number } | null>(null);
-  const size = lent?.size ?? (choice.open ? choice : FULL);
+  /** While an edge of the website is dragged. */
+  const [dragging, setDragging] = useState<PageSize | null>(null);
+  const size = dragging ?? lent?.size ?? (choice.open ? choice : FULL);
   const canZoom = zoomOf(sdk) !== undefined;
   const [pageElement, setPageElement] = useState<HTMLDivElement | null>(null);
   const [room, setRoom] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -880,15 +883,17 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     return () => { observer.disconnect(); window.removeEventListener("resize", measure); };
   }, [pageElement]);
   const laid = useMemo(
-    () => (room && (size.width !== null || (size.zoom !== null && size.zoom !== 100)) ? layOut(size, room.width, canZoom) : null),
-    [room?.width, size.width, size.zoom, canZoom],
+    () => (room && (size.width !== null || (size.zoom !== null && size.zoom !== 100)) ? layOut(size, room, canZoom) : null),
+    [room?.width, room?.height, size.width, size.height, size.zoom, canZoom],
   );
   const sizeBar = activeAddress !== null && (choice.open || lent !== null);
+  const choose = (next: PageSize) => { setLent(null); return setChoice({ open: true, width: next.width, height: next.height, zoom: next.zoom }); };
   const { side: notesSide, popup: notePopup } = useNotesPage(ctx, sdk, {
     enabled: opening.state === "ready" && tabVisible && !!resourceId && !isToolTab(resourceId) && !privateRef.current && activeAddress !== null,
     resourceId, viewId: activeViewId, url: activeAddress, title: activeTab?.title ?? "", loading: activeLoading, go: showPage,
-    size, room, view: room && laid ? { ...room, x: room.x + (room.width - laid.width) / 2, width: laid.width } : room,
-    showAs: (as, note) => setLent({ size: as, note }),
+    size, room, zoom: laid?.zoom ?? 1,
+    view: room && laid ? { x: room.x + laid.x, y: room.y, width: laid.width, height: laid.height } : room,
+    showAs: (as, note) => setLent({ size: { ...as, height: null }, note }),
     takeKeyboard: () => activeHandle()?.blur(),
   });
   notesRef.current = notesSide;
@@ -1215,22 +1220,27 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       {sizeBar && (
         <SizeBar
           size={size}
-          laid={laid ?? layOut(size, room?.width ?? 0, canZoom)}
+          laid={laid ?? layOut(size, room ?? { width: 0, height: 0 }, canZoom)}
           room={room?.width ?? 0}
           canZoom={canZoom}
           lentBy={lent?.note ?? null}
-          onSize={(next) => { setLent(null); void setChoice({ open: true, width: next.width, zoom: next.zoom }); }}
+          onSize={(next) => void choose(next)}
           onBack={() => setLent(null)}
           onClose={() => void setChoice({ ...choice, open: false })}
         />
       )}
       <div ref={setPageElement} className="comp-browser-applet__page relative min-h-0 flex-1">
-        {laid && activeAddress !== null && room && laid.width < room.width && (
-          // Beside the website only: under it nothing is drawn (see above).
-          <>
-            <div className="comp-browser-applet__beside" style={{ left: 0, width: (room.width - laid.width) / 2 }} />
-            <div className="comp-browser-applet__beside" style={{ right: 0, width: (room.width - laid.width) / 2 }} />
-          </>
+        {laid && activeAddress !== null && room && size.width !== null && (
+          <SizeFrame
+            size={size}
+            laid={laid}
+            room={room}
+            onDrag={setDragging}
+            onEnd={(next) => {
+              // It stays as it was let go until that is stored.
+              void (next ? choose(next) : Promise.resolve()).catch(() => {}).then(() => setDragging(null));
+            }}
+          />
         )}
         {tabs
           .filter((tab) => mounted.has(tab.id))

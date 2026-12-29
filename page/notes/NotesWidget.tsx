@@ -5,7 +5,7 @@ import { Check, ChevronLeft, MessageSquarePlus, RotateCcw, Trash2 } from "lucide
 import { Button, ConfirmProvider, Favicon, SegmentedToggle, Switch, useConfirm } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { hostOf } from "../address.js";
-import { noteView, sizeLabel } from "../size.js";
+import { near, noteView, sizeLabel } from "../size.js";
 import type { NoteAuthor, PageNote } from "./api.js";
 import { handedNote, NOTE_OFFERS } from "./handed.js";
 import { NOTES_TOPIC, readFromPage, type FromWidget, type Here } from "./link.js";
@@ -192,7 +192,7 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
 
   const listed = shownList.list?.notes.filter((one) => (one.resolvedAt !== null) === resolved);
   // On this page, a note of another width has no pin now. It is shown at its own width when it is opened.
-  const standsHere = (one: PageNote) => scope === "all" || one.view === null || one.view.width === here.size.width;
+  const standsHere = (one: PageNote) => scope === "all" || one.view === null || near(one.view.width, here.size.width);
   const elsewhere = listed?.filter((one) => !standsHere(one)) ?? [];
   const row = (one: PageNote) => (
     <Row key={one.id} ctx={ctx} note={one} resourceId={here.resourceId} name={nameOf(one.author, here.people, me)} face={face(one.author, 28)} onOpen={() => show(one)}

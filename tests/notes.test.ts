@@ -40,8 +40,8 @@ describe("rows from another computer", () => {
 describe("what the page and the widget tell each other", () => {
   it("reads what fits", () => {
     expect(readFromPage({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", marks: true, canWrite: true, people: [{ accountId: "b", name: "Ben" }, { name: 3 }] }))
-      .toEqual({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", icon: null, marks: true, size: { width: null, zoom: null }, canWrite: true, people: [{ accountId: "b", name: "Ben", me: false }] });
-    expect(readFromPage({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", size: { width: 390, zoom: "big" } })).toMatchObject({ size: { width: 390, zoom: null } });
+      .toEqual({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", icon: null, marks: true, size: { width: null, height: null, zoom: null }, canWrite: true, people: [{ accountId: "b", name: "Ben", me: false }] });
+    expect(readFromPage({ kind: "here", from: "v", resourceId: "r", url: "https://a/", title: "A", size: { width: 390, zoom: "big" } })).toMatchObject({ size: { width: 390, height: null, zoom: null } });
     expect(readFromWidget({ kind: "show", to: "v", id: "n", url: "https://a/" }, "v")).toEqual({ kind: "show", to: "v", id: "n", url: "https://a/" });
     expect(readFromWidget({ kind: "hot", to: "v", id: null }, "v")).toEqual({ kind: "hot", to: "v", id: null });
   });

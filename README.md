@@ -40,8 +40,8 @@ In-app layout: `page/` holds the page (`index.tsx` exports `mount`), built by Ri
 | `page/BrowserPage.tsx` | Tab ownership, saving, sidebar actions, keyboard and fallback toolbar |
 | `page/TabView.tsx` | One website tab's view and notices |
 | `page/BrowserSettings.tsx` | The "Browser" section in the settings window: buttons that open RightPlace's own windows |
-| `page/notes/` | Page Notes: the widget in the right panel, the pins on a page and the small window beside one, the link between both |
-| `page/size.ts`, `page/SizeBar.tsx` | How wide a website is laid out and how large it is shown |
+| `page/notes/` | Page Notes: the widget in the right panel, the pins on a page and the conversation over one (`card.ts`: drawn by RightPlace on the website itself, so it moves with the page), the link between both |
+| `page/size.ts`, `page/SizeBar.tsx`, `page/SizeFrame.tsx` | How large a website is laid out, how it is made smaller in proportion, and the edges to drag |
 | `page/AddressBox.tsx` | The centred address box and its suggestions |
 | `page/browser-host-sidebar.ts` | The pure sidebar model builder |
 | `page/tabs.ts` | Pure tab state and suggestions |
@@ -71,9 +71,9 @@ Page Notes are in two databases of the Resource: `notes` (the notes and their re
 computer only: which mentions it already told the person of). An address is kept without its fragment and
 without tracking or secret-looking parameters. A Browser tab with no Resource keeps no notes.
 
-The page draws the pins and the small window with the conversation; the widget lists the notes and tells the page which one is
+The page gives RightPlace the pins and the card with the conversation, and shows a small window of its own for a note without a pin; the widget lists the notes and tells the page which one is
 open. A note left while a width was chosen keeps it (`view`, stored beside its part in the column `anchor`): its pin stands only
-at that width, and opening the note shows the website so again. At full width a note keeps nothing and stands at every width.
+about that width, and opening the note shows the website so again. At full width a note keeps nothing and stands at every width.
 
 A note is also a data type, `@rightplace/browser:page-note` (`applet.json` `dataTypes`): a row of the list can be dragged
 onto an Applet that takes it, or takes Markdown. Its value says where the note is; `link` opens the Browser at it, and

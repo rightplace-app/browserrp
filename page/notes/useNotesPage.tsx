@@ -3,24 +3,28 @@ import type { BrowserViewEventLike, BrowserViewSdkLike } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { hostOf } from "../address.js";
 import { usePeople, useSmallPictures } from "../people.js";
-import type { PageSize } from "../size.js";
+import { near, noteView, type PageSize } from "../size.js";
 import { iconsOf, siteOf, type FoundVisit } from "../tabs.js";
 import type { NoteAnchor, PageNote } from "./api.js";
+import { lookOf, noteCard, type Card, type CardAct } from "./card.js";
+import { DeleteQuestion } from "./DeleteQuestion.js";
 import { NOTES_TOPIC, picture, readFromWidget, type FromPage, type Pin } from "./link.js";
 import { NotePopup, type Draft } from "./NotePopup.js";
+import { stored } from "./noteText.js";
 import type { Box } from "./popupPlace.js";
 import { useNotes } from "./useNotes.js";
 import { usePinsShown } from "./usePinsShown.js";
 
 interface Marks {
   set(args: { viewId: string; marks: Pin[]; hot?: string }): Promise<void>;
+  /** Draws the card on the website, right over the number, and lets it move with the page. An older RightPlace lacks it. */
+  card?(args: { viewId: string; id: string; card: Card | null }): Promise<void>;
   pick(args: { viewId: string }): Promise<NoteAnchor | null>;
   cancelPick(args: { viewId: string }): Promise<void>;
   show(args: { viewId: string; id: string }): Promise<boolean>;
 }
 const marksOf = (sdk: BrowserViewSdkLike | undefined) => (sdk as { marks?: Marks } | undefined)?.marks;
-/** What a RightPlace that knows where a pin is says of it. */
-type MarkEvent = { type: "mark"; id: string; at?: Box } | { type: "mark-at"; id: string; at: Box | null } | { type: "marks"; missing: string[] };
+type MarkEvent = { type: "mark"; id: string } | ({ type: "mark-card"; id: string } & CardAct) | { type: "marks"; missing: string[] };
 
 /** The pin of a note that is being written. */
 const DRAFT = "draft";
@@ -39,11 +43,13 @@ export interface NotesPage {
   loading: boolean;
   /** How the website is shown now, and where, in pixels of this page. */
   size: PageSize;
+  /** 1 is the website's own size: the pins stay as large whatever it is. */
+  zoom: number;
   room: Box | null;
   view: Box | null;
   go(url: string): void;
   /** Shows the website as it was when this note was left. */
-  showAs(size: PageSize, note: number): void;
+  showAs(size: { width: number; zoom: number | null }, note: number): void;
   /** Takes the keyboard from the website. */
   takeKeyboard(): void;
 }
@@ -80,11 +86,13 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   /** A note to bring into sight once its page and its pins are there. */
   const [wanted, setWanted] = useState<{ id: string; popup: boolean } | null>(null);
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
-  const [pinAt, setPinAt] = useState<{ id: string; at: Box | null } | null>(null);
-  /** This RightPlace says where a pin is. */
-  const tellsPlace = useRef(false);
+  /** What the card says of the text that was sent last. */
+  const [answer, setAnswer] = useState<{ n: number; alert: string | null }>({ n: 0, alert: null });
+  /** A card RightPlace would not draw: the note is shown in the small window. */
+  const [refused, setRefused] = useState<string | null>(null);
+  const [asking, setAsking] = useState<{ id: string; what: "note" | "reply" } | null>(null);
   const typing = useRef(false);
-  const close = () => { setOpen(null); setDraft(null); typing.current = false; };
+  const close = () => { setOpen(null); setDraft(null); setAsking(null); typing.current = false; };
 
   // The icon RightPlace keeps for the site, from its history: it is there once the page was loaded.
   const site = url ? siteOf(url) : "";
@@ -111,7 +119,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   const tell = useRef(() => {});
   tell.current = () => {
     if (!enabled || !url) return;
-    say.current({ kind: "here", from: from.current, resourceId, url, title, icon, marks: !!marksOf(sdk) && !!viewId, size: { width: size.width, zoom: size.zoom }, canWrite, people: named });
+    say.current({ kind: "here", from: from.current, resourceId, url, title, icon, marks: !!marksOf(sdk) && !!viewId, size: { width: size.width, height: size.height, zoom: size.zoom }, canWrite, people: named });
     for (const face of faces) say.current({ kind: "face", from: from.current, ...face });
   };
   useEffect(() => {
@@ -125,25 +133,102 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   }, [enabled]);
 
   // Another page, or another tab: what was open there is not here.
-  useEffect(() => { close(); setMissing(new Set()); setPinAt(null); }, [enabled, viewId, url]);
+  useEffect(() => { close(); setMissing(new Set()); setRefused(null); }, [enabled, viewId, url]);
 
   // ── The pins ──
   const list = notes.list?.notes;
   const opened = draft ? null : list?.find((one) => one.id === open) ?? null;
   // The note that is open keeps its pin, whatever else is shown.
-  const stands = (one: PageNote) => one.anchor !== null && (one.view === null || one.view.width === size.width)
+  const stands = (one: PageNote) => one.anchor !== null && (one.view === null || near(one.view.width, size.width))
     && ((pinsShown && one.resolvedAt === null) || one.id === open || one.id === hotInWidget);
   const pins: Pin[] = (enabled ? list ?? [] : []).filter(stands).slice(0, 199).map((one) => ({ id: one.id, anchor: one.anchor!, label: String(one.number).slice(0, 3) }));
   if (enabled && draft) pins.push({ id: DRAFT, anchor: draft.anchor, label: "+" });
   const pinned = (id: string | null) => id !== null && pins.some((pin) => pin.id === id);
   const hot = draft ? DRAFT : [open, hotInWidget].find(pinned) ?? null;
   const pinsKey = JSON.stringify([pins, hot]);
+  const drawn = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     // Marks go with their document: they are given again after each load.
     if (!viewId || loading) return;
     const [marks, stands_] = JSON.parse(pinsKey) as [Pin[], string | null];
-    void marksOf(sdk)?.set({ viewId, marks, ...(stands_ ? { hot: stands_ } : {}) }).catch(() => {});
-  }, [sdk, viewId, url, loading, pinsKey]);
+    drawn.current = marksOf(sdk)?.set({ viewId, marks, ...(stands_ ? { hot: stands_ } : {}) }).catch(() => {}) ?? Promise.resolve();
+  }, [sdk, viewId, url, loading, pinsKey, shown.zoom]);
+
+  // ── The conversation over its number ──
+  const about = draft ? DRAFT : open;
+  const reader = notes.list?.me ?? me?.accountId ?? null;
+  const look = useMemo(() => lookOf(document), [about]);
+  const pictures = new Map(faces.map((one) => [one.who, one.picture]));
+  const onPage = enabled && !!marksOf(sdk)?.card && pinned(about) && !missing.has(about!) && refused !== about && (draft !== null || opened !== null);
+  const cardKey = onPage
+    ? JSON.stringify([about, noteCard({ note: opened, draft, people: named, me: reader, faces: pictures, canWrite, alert: answer.alert, answered: answer.n, look })])
+    : null;
+  const cardShown = useRef<string | null>(null);
+  useEffect(() => {
+    const marks = marksOf(sdk);
+    if (!marks?.card || !viewId || loading) return;
+    if (cardKey === null) {
+      const last = cardShown.current;
+      cardShown.current = null;
+      if (last !== null) void marks.card({ viewId, id: last, card: null }).catch(() => {});
+      return;
+    }
+    const [id, card] = JSON.parse(cardKey) as [string, Card];
+    cardShown.current = id;
+    // Its number has to be there first.
+    void drawn.current.then(() => marks.card!({ viewId, id, card })).catch(() => {
+      // The app is older than its Core UI: the small window has the note, and the keyboard.
+      if (cardShown.current !== id) return;
+      cardShown.current = null;
+      setRefused(id);
+      now.current.takeKeyboard();
+    });
+  }, [sdk, viewId, loading, cardKey]);
+  // Another note, or a new one: nothing was sent from it yet.
+  useEffect(() => { setAnswer({ n: 0, alert: null }); setAsking(null); }, [about]);
+
+  const added = (id: string) => {
+    typing.current = false;
+    if (!pinsShown) void setPinsShown(true);
+    setDraft(null);
+    setOpen(id);
+  };
+  const remove = async (id: string, what: "note" | "reply") => {
+    try {
+      await notes.calls.deleteNote({ id });
+      await notes.reload();
+      if (what === "note") close();
+    } catch {
+      setAnswer((last) => ({ ...last, alert: "This was not saved. Try again." }));
+    }
+  };
+  const act = useRef<(did: CardAct) => void>(() => {});
+  act.current = (did) => {
+    const kept = async (n: number, work: () => Promise<unknown>) => {
+      try {
+        await work();
+        await notes.reload();
+        setAnswer({ n, alert: null });
+      } catch {
+        setAnswer({ n, alert: "This was not saved. Try again." });
+      }
+    };
+    if (did.action === "close") close();
+    else if (did.action === "link") void ctx.sdk.openExternal?.(did.href).catch(() => {});
+    else if (did.action === "send") {
+      const body = stored(did.text, did.mentions.map((one) => ({ token: one.token, accountId: one.id })));
+      if (draft) {
+        void kept(did.n, async () => {
+          const { id } = await notes.calls.addNote({ page: draft.url, title: draft.title, anchor: draft.anchor, view: noteView(size), body });
+          await notes.reload();
+          added(id);
+        });
+      } else if (opened) void kept(did.n, () => notes.calls.replyToNote({ noteId: opened.id, body }));
+    } else if (opened) {
+      if (did.button === "delete") setAsking(did.entry ? { id: did.entry, what: "reply" } : { id: opened.id, what: "note" });
+      else void kept(answer.n, () => notes.calls.resolveNote({ noteId: opened.id, resolved: did.button === "resolve" }));
+    }
+  };
 
   // ── Bringing a note into sight ──
   const target = wanted ? list?.find((one) => one.id === wanted.id) : undefined;
@@ -179,9 +264,10 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
           say.current({ kind: "picked", from: from.current });
           if (!anchor || !at || now.current.url !== at) return;
           setOpen(null);
-          setPinAt(null);
+          setRefused(null);
           setDraft({ anchor, url: at, title: name });
-          now.current.takeKeyboard();
+          // The card is on the website and takes the keyboard there.
+          if (!marksOf(sdk)?.card) now.current.takeKeyboard();
         };
         void ((view && marksOf(sdk)?.pick({ viewId: view })) || Promise.resolve(null)).then(chosen, () => chosen(null));
       }
@@ -205,40 +291,37 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
       if (!now.current.enabled || id !== now.current.viewId) return;
       const said = event as MarkEvent | { type: "focus" };
       if (said.type === "mark") {
-        if (said.at) { tellsPlace.current = true; setPinAt({ id: said.id, at: said.at }); }
         if (said.id === DRAFT || typing.current) return;
+        setRefused(null);
         setDraft(null);
         setOpen(said.id);
-        now.current.takeKeyboard();
-      } else if (said.type === "mark-at") {
-        tellsPlace.current = true;
-        setPinAt({ id: said.id, at: said.at });
+        if (!marksOf(sdk)?.card) now.current.takeKeyboard();
+      } else if (said.type === "mark-card") {
+        if (said.id === cardShown.current) act.current(said);
       } else if (said.type === "marks") {
         setMissing(new Set(said.missing));
         say.current({ kind: "missing", from: from.current, ids: said.missing });
-      } else if (said.type === "focus" && !typing.current) {
-        // A press elsewhere on the website closes the small window, unless something is written in it.
+      } else if (said.type === "focus" && !typing.current && cardShown.current === null) {
+        // A press on the website closes the small window, unless something is written in it. A card closes itself.
         close();
       }
     },
   });
 
-  const about = draft ? DRAFT : open;
-  const pin = pinned(about) && !missing.has(about!) ? (pinAt?.id === about ? pinAt.at : null) : null;
-  const popup = enabled && shown.room && shown.view && (draft || opened) ? (
-    <NotePopup key={about} ctx={ctx} note={opened} draft={draft} size={size} room={shown.room} view={shown.view} pin={pin}
-      away={tellsPlace.current && pinned(about) && !missing.has(about!) && pin === null}
-      people={named} me={notes.list?.me ?? me?.accountId ?? null} faces={new Map(faces.map((one) => [one.who, one.picture]))} canWrite={canWrite}
-      missing={missing.has(about!)} calls={notes.calls} after={notes.reload}
-      onAdded={(id) => {
-        typing.current = false;
-        if (!pinsShown) void setPinsShown(true);
-        // Its pin stands where the new one stood.
-        setPinAt((last) => (last?.id === DRAFT ? { ...last, id } : last));
-        setDraft(null);
-        setOpen(id);
-      }}
-      onTyping={(on) => { typing.current = on; }} onClose={close} />
-  ) : null;
+  const popup = (
+    <>
+      {enabled && !onPage && shown.room && shown.view && (draft || opened) && (
+        <NotePopup key={about} ctx={ctx} note={opened} draft={draft} size={size} room={shown.room} view={shown.view}
+          people={named} me={reader} faces={pictures} canWrite={canWrite} missing={missing.has(about!)} calls={notes.calls} after={notes.reload}
+          onAdded={added} onTyping={(on) => { typing.current = on; }} onClose={close} />
+      )}
+      {asking && (
+        <DeleteQuestion key={asking.id} what={asking.what} onAnswer={(yes) => {
+          setAsking(null);
+          if (yes) void remove(asking.id, asking.what);
+        }} />
+      )}
+    </>
+  );
   return { side: side.current, popup };
 }

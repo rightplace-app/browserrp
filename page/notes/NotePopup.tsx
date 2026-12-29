@@ -1,5 +1,6 @@
-// The small window beside a pin: one note and its answers, or a new note, as comments stand in design tools.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+// The small window for a note that has no number on the page now: a note about the whole page, or one whose part is gone. A RightPlace
+// that cannot draw a card on the website (`card.ts`) shows every note in it.
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { Check, RotateCcw, Trash2, X } from "lucide-react";
 import { ConfirmProvider, useConfirm } from "@rightplace/ui";
@@ -25,10 +26,6 @@ export interface NotePopupProps {
   /** Where it may stand, and the website in it, in pixels of this page. */
   room: Box;
   view: Box;
-  /** The pin in pixels of the website's view. Null: nobody says where it is. */
-  pin: Box | null;
-  /** The pin is out of sight: the window waits with it, and keeps what was typed. */
-  away: boolean;
   people: readonly NotePerson[];
   me: string | null;
   faces: ReadonlyMap<string, string>;
@@ -46,25 +43,14 @@ export function NotePopup(props: NotePopupProps): ReactElement {
   return createPortal(<ConfirmProvider><Popup {...props} /></ConfirmProvider>, document.body);
 }
 
-function Popup({ ctx, note, draft, size, room, view, pin, away, people, me, faces, canWrite, missing, calls, after, onAdded, onTyping, onClose }: NotePopupProps): ReactElement {
+function Popup({ ctx, note, draft, size, room, view, people, me, faces, canWrite, missing, calls, after, onAdded, onTyping, onClose }: NotePopupProps): ReactElement {
   const confirm = useConfirm();
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(180);
   const [problem, setProblem] = useState<string | null>(null);
   const width = Math.max(0, Math.min(WIDTH, room.width - 16));
   const subject = draft ? "draft" : note?.id;
 
-  useLayoutEffect(() => {
-    const own = box.current;
-    if (!own) return;
-    const measure = () => setHeight(own.offsetHeight);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(own);
-    return () => observer.disconnect();
-  }, []);
   // Escape reaches it, also when nothing in it was pressed yet. A new note's field takes the keyboard itself.
   useEffect(() => { if (!draft) box.current?.focus({ preventScroll: true }); }, [subject]);
   // The newest answer is the one to read.
@@ -84,12 +70,12 @@ function Popup({ ctx, note, draft, size, room, view, pin, away, people, me, face
     if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) { event.preventDefault(); onClose(); }
   };
 
-  const at = popupPlace(room, view, pin, { width, height });
+  const at = popupPlace(room, view, { width });
   const isResolved = note?.resolvedAt != null;
   return (
     <div ref={box} role="dialog" aria-label={draft ? "New note" : `Note ${note?.number ?? ""}`} tabIndex={-1} className="comp-note-popup" onKeyDown={onKeyDown}
       data-rp-id={note?.id} data-rp-type={note ? "browser.note" : undefined} data-rp-label={note ? `Note ${note.number}` : undefined}
-      style={{ left: at.x, top: at.y, width, maxHeight: Math.max(120, Math.min(MOST_HEIGHT, room.height - 16)), ...(away ? { display: "none" } : {}) }}>
+      style={{ left: at.x, top: at.y, width, maxHeight: Math.max(120, Math.min(MOST_HEIGHT, room.height - 16)) }}>
       <header className="comp-page-notes__bar">
         <span className="comp-page-notes__title">{draft ? "New note" : `Note ${note?.number ?? ""}`}</span>
         <span className="comp-page-notes__tools">

@@ -87,12 +87,14 @@ function Said({ ctx, face, author, name, at, body, people, onDelete }: { ctx: Ap
   );
 }
 
-export function Time({ at }: { at: number }) {
+/** The time of a day, or the day. */
+export function timeOf(at: number): string {
   const date = new Date(at);
   const today = date.toDateString() === new Date().toDateString();
-  return (
-    <time className="comp-page-notes__small" dateTime={date.toISOString()} title={date.toLocaleString()}>
-      {today ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : date.toLocaleDateString([], { month: "short", day: "numeric" })}
-    </time>
-  );
+  return today ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+export function Time({ at }: { at: number }) {
+  const date = new Date(at);
+  return <time className="comp-page-notes__small" dateTime={date.toISOString()} title={date.toLocaleString()}>{timeOf(at)}</time>;
 }
