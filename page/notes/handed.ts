@@ -1,6 +1,6 @@
 // A note as another Applet gets it (`applet.json::dataTypes`): where it is, and what it says now.
 import type { DataSourceItems, DataWants } from "@rightplace/applet-sdk/v2";
-import type { PageNote } from "./api.js";
+import { aboutOf, type PageNote } from "./api.js";
 import { preview } from "./noteText.js";
 
 export const NOTE_TYPE = "@rightplace/browser:page-note";
@@ -17,7 +17,7 @@ export function handedNote(note: PageNote, resourceId: string, wants: DataWants)
   const title = note.title || note.page;
   const label = words.slice(0, 80);
   const markdown = [
-    note.anchor?.text ? `> ${note.anchor.text.replace(/\s+/g, " ")}` : null,
+    aboutOf(note.anchor) ? `> ${aboutOf(note.anchor).replace(/\s+/g, " ")}` : null,
     words,
     `[Note ${note.number} on ${quoted(title)}](${note.link}) · [${quoted(note.page)}](${note.page})`,
   ].filter((line) => line !== null).join("\n\n");

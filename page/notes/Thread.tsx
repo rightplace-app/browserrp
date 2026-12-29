@@ -5,7 +5,7 @@ import { Avatar, PersonAvatar } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { sizeLabel } from "../size.js";
 import { Tip } from "../Tip.js";
-import type { NoteAuthor, NoteCalls, PageNote } from "./api.js";
+import { aboutOf, type NoteAuthor, type NoteCalls, type PageNote } from "./api.js";
 import type { NotePerson } from "./link.js";
 import { NoteField } from "./NoteField.js";
 import { pieces } from "./noteText.js";
@@ -40,7 +40,7 @@ export function NoteThread({ ctx, note, people, me, faces, canWrite, missing, ca
   const face = (who: NoteAuthor) => <Face ctx={ctx} who={who} mine={me !== null && who.accountId === me} faces={faces} size={26} />;
   return (
     <>
-      {note.anchor?.text && <p className="comp-page-notes__quote">{note.anchor.text}</p>}
+      {aboutOf(note.anchor) && <p className="comp-page-notes__quote">{aboutOf(note.anchor)}</p>}
       {missing && <p className="comp-page-notes__small">This part is not on the page any more.</p>}
       {note.view && <p className="comp-page-notes__small">Left at {sizeLabel(note.view)}</p>}
       {note.resolvedAt !== null && <p className="comp-page-notes__small">Resolved{note.resolvedBy ? ` by ${nameOf(note.resolvedBy, people, me)}` : ""}</p>}

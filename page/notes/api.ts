@@ -2,7 +2,9 @@
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 
 /** A part of a page, as RightPlace named it (`browserView.marks.pick`). */
-export interface NoteAnchor { path: string; text: string; tag: string; x: number; y: number }
+export interface NoteAnchor { path: string; text: string; tag: string; x: number; y: number; /** An area that was drawn: shares of the part, both or neither. */ width?: number; height?: number }
+/** What a note says it is about. The words of the part an area lies in are not the area's. */
+export const aboutOf = (anchor: NoteAnchor | null | undefined): string => (anchor?.width ? "An area of the page" : anchor?.text ?? "");
 /** `height` is not there in older notes. `zoom` in percent; null fits the website into the page. */
 export interface NoteView { width: number; height?: number | null; zoom: number | null }
 export interface NoteAuthor { kind: "user" | "agent"; accountId?: string | null; name: string }

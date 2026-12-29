@@ -153,7 +153,10 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
     // Marks go with their document: they are given again after each load.
     if (!viewId || loading) return;
     const [marks, stands_] = JSON.parse(pinsKey) as [Pin[], string | null];
-    drawn.current = marksOf(sdk)?.set({ viewId, marks, ...(stands_ ? { hot: stands_ } : {}) }).catch(() => {}) ?? Promise.resolve();
+    const give = (pins: Pin[]) => marksOf(sdk)?.set({ viewId, marks: pins, ...(stands_ ? { hot: stands_ } : {}) }) ?? Promise.resolve();
+    // An older RightPlace takes no area: its note stands at the corner alone.
+    const plain = () => give(marks.map((pin) => ({ ...pin, anchor: { ...pin.anchor, width: undefined, height: undefined } })));
+    drawn.current = give(marks).catch(() => (marks.some((pin) => pin.anchor.width) ? plain() : undefined)).catch(() => {});
   }, [sdk, viewId, url, loading, pinsKey, shown.zoom]);
 
   // ── The conversation over its number ──

@@ -1,6 +1,6 @@
 // A note as the card that RightPlace draws on the website, right over the note's number (`browserView.marks.card`).
 import { sizeLabel } from "../size.js";
-import type { PageNote } from "./api.js";
+import { aboutOf, type PageNote } from "./api.js";
 import type { NotePerson } from "./link.js";
 import type { Draft } from "./NotePopup.js";
 import { pieces } from "./noteText.js";
@@ -70,7 +70,7 @@ export function noteCard({ note, draft, people, me, faces, canWrite, alert, answ
   const common = { ...(alert ? { alert } : {}), look };
   if (!note) {
     return {
-      ...common, title: "New note", quote: draft?.anchor.text || "The part you chose", focus: true,
+      ...common, title: "New note", quote: aboutOf(draft?.anchor) || "The part you chose", focus: true,
       field: field("Write a note. @ names somebody.", "Add note", people.length > 1 ? "Everybody who uses this Browser can read it." : undefined),
     };
   }
@@ -88,7 +88,7 @@ export function noteCard({ note, draft, people, me, faces, canWrite, alert, answ
     ...common,
     title: `Note ${note.number}`,
     ...(canWrite ? { buttons: [resolved ? { id: "open", icon: "undo" as const, label: "Open again" } : { id: "resolve", icon: "check" as const, label: "Resolve" }, { id: "delete", icon: "trash" as const, label: "Delete note" }] } : {}),
-    ...(note.anchor?.text ? { quote: note.anchor.text } : {}),
+    ...(aboutOf(note.anchor) ? { quote: aboutOf(note.anchor) } : {}),
     lines: [note.view && `Left at ${sizeLabel(note.view)}`, resolved && `Resolved${note.resolvedBy ? ` by ${nameOf(note.resolvedBy, people, me)}` : ""}`].filter((line): line is string => !!line),
     entries: [entry(note, false), ...note.replies.map((reply) => entry(reply, true))],
     ...(canWrite ? { field: field("Reply", "Reply") } : {}),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PageNote } from "../page/notes/api.js";
+import { aboutOf } from "../page/notes/api.js";
 import { EVERY_FORM, handedNote, NOTE_TYPE } from "../page/notes/handed.js";
 import { readFromPage, readFromWidget } from "../page/notes/link.js";
 import { asked, choices, pieces, preview, sentReply, stored, tokenFor } from "../page/notes/noteText.js";
@@ -81,4 +82,9 @@ describe("a note handed to another Applet", () => {
     expect(face("data:image/png;base64,aGk=")).toEqual({ kind: "face", from: "p", who: "ann", picture: "data:image/png;base64,aGk=" });
     expect([face("https://x.example/me.png"), face("data:text/html;base64,aGk="), face(`data:image/png;base64,${"a".repeat(40_000)}`)]).toEqual([null, null, null]);
   });
+});
+
+it("names a drawn area as one, not by the words of the part it lies in", () => {
+  const part = { path: "body", text: "All the words of the page", tag: "body", x: 0, y: 0 };
+  expect([aboutOf(part), aboutOf({ ...part, width: 0.5, height: 0.1 }), aboutOf(null)]).toEqual(["All the words of the page", "An area of the page", ""]);
 });

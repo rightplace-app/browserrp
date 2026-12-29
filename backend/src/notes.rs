@@ -63,7 +63,17 @@ fn anchor_of(value: &Value) -> Result<Option<String>, MethodError> {
     if path.is_empty() || tag.is_empty() {
         return Err(wrong());
     }
-    Ok(Some(json!({ "path": path, "text": word("text", 400)?, "tag": tag, "x": share("x")?, "y": share("y")? }).to_string()))
+    let mut anchor = json!({ "path": path, "text": word("text", 400)?, "tag": tag, "x": share("x")?, "y": share("y")? });
+    // An area the person drew: shares of the part, both or neither.
+    if !value["width"].is_null() || !value["height"].is_null() {
+        let (width, height) = (share("width")?, share("height")?);
+        if width == 0.0 || height == 0.0 {
+            return Err(wrong());
+        }
+        anchor["width"] = json!(width);
+        anchor["height"] = json!(height);
+    }
+    Ok(Some(anchor.to_string()))
 }
 
 /// How wide and how large the website was shown: `{ width, zoom }`, `zoom` in percent, null for "Fit". Nothing: as wide
