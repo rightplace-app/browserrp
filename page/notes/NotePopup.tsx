@@ -9,10 +9,11 @@ import { noteView, type PageSize } from "../size.js";
 import type { NoteAnchor, NoteCalls, PageNote } from "./api.js";
 import type { NotePerson } from "./link.js";
 import { NoteField } from "./NoteField.js";
+import { Tool } from "./Tool.js";
 import { popupPlace, type Box } from "./popupPlace.js";
 import { NoteThread } from "./Thread.js";
 
-const WIDTH = 300;
+const WIDTH = 340;
 const MOST_HEIGHT = 440;
 
 export interface Draft { anchor: NoteAnchor; url: string; title: string }
@@ -23,6 +24,8 @@ export interface NotePopupProps {
   note: PageNote | null;
   draft: Draft | null;
   size: PageSize;
+  /** How much of the website is seen from top to bottom. */
+  height: number | null;
   /** Where it may stand, and the website in it, in pixels of this page. */
   room: Box;
   view: Box;
@@ -43,7 +46,7 @@ export function NotePopup(props: NotePopupProps): ReactElement {
   return createPortal(<ConfirmProvider><Popup {...props} /></ConfirmProvider>, document.body);
 }
 
-function Popup({ ctx, note, draft, size, room, view, people, me, faces, canWrite, missing, calls, after, onAdded, onTyping, onClose }: NotePopupProps): ReactElement {
+function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, canWrite, missing, calls, after, onAdded, onTyping, onClose }: NotePopupProps): ReactElement {
   const confirm = useConfirm();
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -81,12 +84,12 @@ function Popup({ ctx, note, draft, size, room, view, people, me, faces, canWrite
         <span className="comp-page-notes__tools">
           {note && canWrite && (
             <>
-              <button type="button" className="comp-page-notes__tool" aria-label={isResolved ? "Open again" : "Resolve"} title={isResolved ? "Open again" : "Resolve"}
-                onClick={() => void act(() => calls.resolveNote({ noteId: note.id, resolved: !isResolved }))}>{isResolved ? <RotateCcw size={16} aria-hidden /> : <Check size={16} aria-hidden />}</button>
-              <button type="button" className="comp-page-notes__tool" aria-label="Delete note" title="Delete note" onClick={() => void remove(note.id, "note")}><Trash2 size={16} aria-hidden /></button>
+              <Tool label={isResolved ? "Open again" : "Resolve"}
+                onClick={() => void act(() => calls.resolveNote({ noteId: note.id, resolved: !isResolved }))}>{isResolved ? <RotateCcw size={16} aria-hidden /> : <Check size={16} aria-hidden />}</Tool>
+              <Tool label="Delete note" onClick={() => void remove(note.id, "note")}><Trash2 size={16} aria-hidden /></Tool>
             </>
           )}
-          <button type="button" className="comp-page-notes__tool" aria-label="Close" title="Close" onClick={onClose}><X size={16} aria-hidden /></button>
+          <Tool label="Close" onClick={onClose}><X size={16} aria-hidden /></Tool>
         </span>
       </header>
       <div ref={body} className="comp-page-notes__body">
@@ -96,7 +99,7 @@ function Popup({ ctx, note, draft, size, room, view, people, me, faces, canWrite
             <p className="comp-page-notes__quote">{draft.anchor.text || "The part you chose"}</p>
             <NoteField people={people} placeholder="Write a note. @ names somebody." action="Add note" autoFocus onCancel={onClose} onTyping={onTyping}
               onSend={async (words) => {
-                const { id } = await calls.addNote({ page: draft.url, title: draft.title, anchor: draft.anchor, view: noteView(size), body: words });
+                const { id } = await calls.addNote({ page: draft.url, title: draft.title, anchor: draft.anchor, view: noteView(size, height), body: words });
                 await after();
                 onAdded(id);
               }} />

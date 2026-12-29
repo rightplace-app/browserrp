@@ -1,11 +1,12 @@
 import { useRef, type PointerEvent, type ReactElement } from "react";
-import { dragged, type Grip, type Laid, type PageSize } from "./size.js";
+import { dragged, EDGE, type Grip, type Laid, type PageSize } from "./size.js";
 
 const GRIPS: { name: string; label: string; grip: Grip }[] = [
-  { name: "left", label: "Drag to change the width", grip: { side: -1, down: false } },
-  { name: "right", label: "Drag to change the width", grip: { side: 1, down: false } },
-  { name: "bottom", label: "Drag to change the height", grip: { side: 0, down: true } },
-  { name: "corner", label: "Drag to change the width and height", grip: { side: 1, down: true } },
+  { name: "left", label: "Drag to change the width", grip: { side: -1, end: 0 } },
+  { name: "right", label: "Drag to change the width", grip: { side: 1, end: 0 } },
+  { name: "top", label: "Drag to change the height", grip: { side: 0, end: -1 } },
+  { name: "bottom", label: "Drag to change the height", grip: { side: 0, end: 1 } },
+  { name: "corner", label: "Drag to change the width and height", grip: { side: 1, end: 1 } },
 ];
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
   onEnd(size: PageSize | null): void;
 }
 
-/** What lies beside and under a website that does not fill the page, with edges to drag. Nothing is drawn under the website itself. */
+/** What lies around a website that does not fill the page, with edges to drag. Nothing is drawn under the website itself. */
 export function SizeFrame({ size, laid, room, onDrag, onEnd }: Props): ReactElement {
   const start = useRef<{ x: number; y: number; size: PageSize; laid: Laid; next: PageSize } | null>(null);
   const move = (event: PointerEvent, grip: Grip) => {
@@ -33,19 +34,22 @@ export function SizeFrame({ size, laid, room, onDrag, onEnd }: Props): ReactElem
     if (from) onEnd(kept ? from.next : null);
   };
   const right = laid.x + laid.width;
+  const under = laid.y + laid.height;
   const at: Record<string, object> = {
-    left: { left: laid.x - 16, top: 0, width: 16, height: laid.height },
-    right: { left: right, top: 0, width: 16, height: laid.height },
-    bottom: { left: laid.x, top: laid.height, width: laid.width, height: 16 },
-    corner: { left: right, top: laid.height, width: 16, height: 16 },
+    left: { left: laid.x - EDGE, top: laid.y, width: EDGE, height: laid.height },
+    right: { left: right, top: laid.y, width: EDGE, height: laid.height },
+    top: { left: laid.x, top: laid.y - EDGE, width: laid.width, height: EDGE },
+    bottom: { left: laid.x, top: under, width: laid.width, height: EDGE },
+    corner: { left: right, top: under, width: EDGE, height: EDGE },
   };
   return (
     <>
       <div className="comp-browser-applet__beside" style={{ left: 0, top: 0, bottom: 0, width: laid.x }} />
       <div className="comp-browser-applet__beside" style={{ left: right, top: 0, bottom: 0, right: 0 }} />
-      <div className="comp-browser-applet__beside" style={{ left: laid.x, top: laid.height, bottom: 0, width: laid.width }} />
+      <div className="comp-browser-applet__beside" style={{ left: laid.x, top: 0, width: laid.width, height: laid.y }} />
+      <div className="comp-browser-applet__beside" style={{ left: laid.x, top: under, bottom: 0, width: laid.width }} />
       {GRIPS.map(({ name, label, grip }) => (
-        <div key={name} role="separator" aria-label={label} title={label} className={`comp-browser-applet__grip comp-browser-applet__grip--${name}`} style={at[name]}
+        <div key={name} role="separator" aria-label={label} className={`comp-browser-applet__grip comp-browser-applet__grip--${name}`} style={at[name]}
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             event.preventDefault();

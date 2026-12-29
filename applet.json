@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "portable",
   "id": "@rightplace/browser",
-  "version": "0.22.2",
+  "version": "0.24.0",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.20",
@@ -1429,6 +1429,15 @@
                       "minimum": 240,
                       "maximum": 3840
                     },
+                    "height": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 240,
+                      "maximum": 4000,
+                      "description": "How much of the website was seen from top to bottom."
+                    },
                     "zoom": {
                       "type": [
                         "integer",
@@ -1719,6 +1728,15 @@
                 "type": "integer",
                 "minimum": 240,
                 "maximum": 3840
+              },
+              "height": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 240,
+                "maximum": 4000,
+                "description": "How much of the website was seen from top to bottom."
               },
               "zoom": {
                 "type": [

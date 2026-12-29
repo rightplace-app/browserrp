@@ -3,8 +3,8 @@ import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 
 /** A part of a page, as RightPlace named it (`browserView.marks.pick`). */
 export interface NoteAnchor { path: string; text: string; tag: string; x: number; y: number }
-/** `zoom` in percent; null fits the website into the page. */
-export interface NoteView { width: number; zoom: number | null }
+/** `height` is not there in older notes. `zoom` in percent; null fits the website into the page. */
+export interface NoteView { width: number; height?: number | null; zoom: number | null }
 export interface NoteAuthor { kind: "user" | "agent"; accountId?: string | null; name: string }
 export interface NoteReply { id: string; body: string; author: NoteAuthor; createdAt: number; editedAt: number | null }
 export interface PageNote {

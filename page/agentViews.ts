@@ -19,5 +19,9 @@ export function agentSdk(sdk: BrowserViewSdkLike | undefined): AgentViewSdk {
   return (sdk ?? {}) as unknown as AgentViewSdk;
 }
 
+/** Opens RightPlace's own window with the visited pages. An older RightPlace lacks it. */
+export const historyOf = (sdk: BrowserViewSdkLike | undefined) =>
+  (sdk as { manageData?(args: { view: "history" }): Promise<void> } | undefined)?.manageData;
+
 /** How long a tab stays open for an agent after its last call. */
 export const HOLD_MS = 120_000;

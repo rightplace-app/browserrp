@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { Button, SettingsPanel, SettingsRow, SettingsSection } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import { Tip } from "./Tip.js";
 
 const SESSIONS_ROUTE = "/settings/browser-sessions";
 const TOO_OLD = "Update RightPlace to use this here.";
@@ -24,22 +25,30 @@ export default function BrowserSettings({ ctx }: { ctx: AppletCtx }): ReactEleme
       {error && <div className="page-browser-settings__error mb-4">{error}</div>}
       <SettingsSection title="Data">
         <SettingsRow className="page-browser-settings__data" label="History and sites" description="Pages you visited, cookies and site data.">
-          <Button variant="outline" size="sm" disabled={!manageData} title={manageData ? undefined : TOO_OLD}
-            onClick={() => manageData && run(manageData({ view: "history" }))}>Manage</Button>
+          <Tip label={TOO_OLD} hidden={!!manageData}>
+            <Button variant="outline" size="sm" disabled={!manageData}
+              onClick={() => manageData && run(manageData({ view: "history" }))}>Manage</Button>
+          </Tip>
         </SettingsRow>
         <SettingsRow className="page-browser-settings__import" label="Import from another browser" description="Bring what you have in Chrome, Edge, Brave, Arc or Firefox on this computer." last>
-          <Button variant="outline" size="sm" disabled={!manageData} title={manageData ? undefined : TOO_OLD}
-            onClick={() => manageData && run(manageData({ view: "import" }))}>Import</Button>
+          <Tip label={TOO_OLD} hidden={!!manageData}>
+            <Button variant="outline" size="sm" disabled={!manageData}
+              onClick={() => manageData && run(manageData({ view: "import" }))}>Import</Button>
+          </Tip>
         </SettingsRow>
       </SettingsSection>
       <SettingsSection title="Sign-ins and agents">
         <SettingsRow className="page-browser-settings__logins" label="Saved logins" description="User names and passwords, kept on this computer only.">
-          <Button variant="outline" size="sm" disabled={!manageLogins} title={manageLogins ? undefined : TOO_OLD}
-            onClick={() => manageLogins && run(manageLogins())}>Manage</Button>
+          <Tip label={TOO_OLD} hidden={!!manageLogins}>
+            <Button variant="outline" size="sm" disabled={!manageLogins}
+              onClick={() => manageLogins && run(manageLogins())}>Manage</Button>
+          </Tip>
         </SettingsRow>
         <SettingsRow className="page-browser-settings__sessions" label="Private mode and agent access" description="Whether pages keep anything, and where agents may work." last>
-          <Button variant="outline" size="sm" disabled={!openRoute} title={openRoute ? undefined : TOO_OLD}
-            onClick={() => openRoute && run(Promise.resolve(openRoute(SESSIONS_ROUTE)))}>Open</Button>
+          <Tip label={TOO_OLD} hidden={!!openRoute}>
+            <Button variant="outline" size="sm" disabled={!openRoute}
+              onClick={() => openRoute && run(Promise.resolve(openRoute(SESSIONS_ROUTE)))}>Open</Button>
+          </Tip>
         </SettingsRow>
       </SettingsSection>
     </SettingsPanel>

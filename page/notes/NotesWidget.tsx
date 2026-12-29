@@ -5,11 +5,13 @@ import { Check, ChevronLeft, MessageSquarePlus, RotateCcw, Send, Trash2 } from "
 import { Button, ConfirmProvider, Favicon, SegmentedToggle, Switch, useConfirm } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { hostOf } from "../address.js";
+import { Tip } from "../Tip.js";
 import { near, noteView, sizeLabel } from "../size.js";
 import type { NoteAuthor, PageNote } from "./api.js";
 import { EVERY_FORM, handedNote, NOTE_OFFERS } from "./handed.js";
 import { NOTES_TOPIC, readFromPage, type FromWidget, type Here } from "./link.js";
 import { NoteField } from "./NoteField.js";
+import { Tool } from "./Tool.js";
 import { preview, sentReply } from "./noteText.js";
 import { Face, nameOf, NoteThread, Time } from "./Thread.js";
 import { useNotes } from "./useNotes.js";
@@ -152,7 +154,7 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
 
   const top = (title: string, back?: () => void, tools?: ReactNode) => (
     <header className="comp-page-notes__bar">
-      {back && <button type="button" className="comp-page-notes__tool" aria-label="Back to the notes" onClick={back}><ChevronLeft size={18} aria-hidden /></button>}
+      {back && <Tool label="Back to the notes" onClick={back}><ChevronLeft size={18} aria-hidden /></Tool>}
       <span className="comp-page-notes__title">{title}</span>
       {tools}
     </header>
@@ -186,11 +188,11 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
       <>
         {top(`Note ${note.number}`, () => setOpen(null), (
           <span className="comp-page-notes__tools">
-            {sendNote && <button type="button" className="comp-page-notes__tool" aria-label="Send to…" title="Send to…" onClick={() => void sendOn(note)}><Send size={16} aria-hidden /></button>}
+            {sendNote && <Tool label="Send to…" onClick={() => void sendOn(note)}><Send size={16} aria-hidden /></Tool>}
             {here.canWrite && <>
-              <button type="button" className="comp-page-notes__tool" aria-label={isResolved ? "Open again" : "Resolve"} title={isResolved ? "Open again" : "Resolve"}
-                onClick={() => void act(() => page.calls.resolveNote({ noteId: note.id, resolved: !isResolved }))}>{isResolved ? <RotateCcw size={16} aria-hidden /> : <Check size={16} aria-hidden />}</button>
-              <button type="button" className="comp-page-notes__tool" aria-label="Delete note" title="Delete note" onClick={() => void remove(note.id, "note")}><Trash2 size={16} aria-hidden /></button>
+              <Tool label={isResolved ? "Open again" : "Resolve"}
+                onClick={() => void act(() => page.calls.resolveNote({ noteId: note.id, resolved: !isResolved }))}>{isResolved ? <RotateCcw size={16} aria-hidden /> : <Check size={16} aria-hidden />}</Tool>
+              <Tool label="Delete note" onClick={() => void remove(note.id, "note")}><Trash2 size={16} aria-hidden /></Tool>
             </>}
           </span>
         ))}
@@ -214,9 +216,11 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
   );
   return (
     <>
-      <header className="comp-page-notes__bar comp-page-notes__site" title={here.url}>
+      <header className="comp-page-notes__bar comp-page-notes__site">
         <span className="comp-page-notes__site-icon">{here.icon ? <img src={here.icon} alt="" width={16} height={16} /> : <Favicon url={here.url} size={16} lookup="site" />}</span>
-        <span className="comp-page-notes__title">{here.title || hostOf(here.url) || "Page Notes"}</span>
+        <Tip className="comp-page-notes__site-name" label={here.url.length > 60 ? `${here.url.slice(0, 59)}…` : here.url}>
+          <span className="comp-page-notes__title">{here.title || hostOf(here.url) || "Page Notes"}</span>
+        </Tip>
       </header>
       {here.canWrite && (choosing ? (
         <div className="comp-page-notes__choosing" role="status">

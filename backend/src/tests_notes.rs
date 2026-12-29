@@ -50,6 +50,7 @@ fn a_note_remembers_how_wide_and_how_large_the_website_was() {
     for (anchor, view) in [
         (part.clone(), json!({ "width": 390, "zoom": 125 })),
         (Value::Null, json!({ "width": 1440, "zoom": null })),
+        (part.clone(), json!({ "width": 899, "height": 1253, "zoom": 68 })),
         (part.clone(), Value::Null),
     ] {
         add_note(&ctx, json!({ "resourceId": "b", "page": PAGE, "title": "Chairs", "anchor": anchor, "view": view, "body": "x" })).unwrap();
@@ -58,8 +59,8 @@ fn a_note_remembers_how_wide_and_how_large_the_website_was() {
         assert!(note["anchor"].get("view").is_none(), "the part goes to RightPlace as it was given");
         kept.push(note["anchor"].is_null());
     }
-    assert_eq!(kept, [false, true, false]);
-    for view in [json!({}), json!({ "width": 10, "zoom": null }), json!({ "width": 390, "zoom": 9 }), json!("390")] {
+    assert_eq!(kept, [false, true, false, false]);
+    for view in [json!({}), json!({ "width": 10, "zoom": null }), json!({ "width": 390, "zoom": 9 }), json!({ "width": 390, "height": 9, "zoom": null }), json!("390")] {
         assert!(add_note(&ctx, json!({ "resourceId": "b", "page": PAGE, "anchor": null, "view": view, "body": "x" })).is_err(), "{view}");
     }
 }

@@ -4,6 +4,7 @@ import { Favicon } from "@rightplace/ui";
 import { displayAddress, hostOf, isSearch, siteName, toAddress } from "./address.js";
 import { injectBrowserStyles } from "./browserStyles.js";
 import { iconsOf, recentSites, siteOf, suggest, whenVisited, type BrowserTab, type FoundVisit } from "./tabs.js";
+import { Tip } from "./Tip.js";
 
 injectBrowserStyles();
 
@@ -202,20 +203,20 @@ export default function AddressPanel({
       {sites.length > 0 ? (
         <div className="comp-browser-applet__sites" aria-label="Sites" role="group">
           {sites.map((site) => (
-            <button
-              key={site.url}
-              type="button"
-              className="comp-browser-applet__site"
-              title={site.host}
-              data-rp-id={site.url}
-              data-rp-type="browser.site"
-              data-rp-label={site.host}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onChoose({ type: "url", url: site.url })}
-            >
-              <SiteIcon url={site.url} icons={icons} />
-              <span className="comp-browser-applet__site-name">{siteName(site.host)}</span>
-            </button>
+            <Tip key={site.url} label={site.host}>
+              <button
+                type="button"
+                className="comp-browser-applet__site"
+                data-rp-id={site.url}
+                data-rp-type="browser.site"
+                data-rp-label={site.host}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onChoose({ type: "url", url: site.url })}
+              >
+                <SiteIcon url={site.url} icons={icons} />
+                <span className="comp-browser-applet__site-name">{siteName(site.host)}</span>
+              </button>
+            </Tip>
           ))}
         </div>
       ) : null}

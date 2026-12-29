@@ -72,13 +72,18 @@ fn view_of(value: &Value) -> Result<Option<Value>, MethodError> {
     if value.is_null() {
         return Ok(None);
     }
-    let wrong = || MethodError::invalid("view is { width: 240 to 3840, zoom: 25 to 500 or null }");
+    let wrong = || MethodError::invalid("view is { width: 240 to 3840, height: 240 to 4000 or null, zoom: 25 to 500 or null }");
     let width = value["width"].as_i64().filter(|width| (240..=3840).contains(width)).ok_or_else(wrong)?;
     let zoom = match &value["zoom"] {
         Value::Null => Value::Null,
         zoom => json!(zoom.as_i64().filter(|zoom| (25..=500).contains(zoom)).ok_or_else(wrong)?),
     };
-    Ok(Some(json!({ "width": width, "zoom": zoom })))
+    let mut view = json!({ "width": width, "zoom": zoom });
+    // Notes from before 0.24 have none.
+    if !value["height"].is_null() {
+        view["height"] = json!(value["height"].as_i64().filter(|height| (240..=4000).contains(height)).ok_or_else(wrong)?);
+    }
+    Ok(Some(view))
 }
 
 /// What is stored of a note's place: its part of the page with the view beside it. A version without views reads the

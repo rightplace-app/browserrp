@@ -72,7 +72,7 @@ computer only: which mentions it already told the person of). An address is kept
 without tracking or secret-looking parameters. A Browser tab with no Resource keeps no notes.
 
 The page gives RightPlace the pins and the card with the conversation, and shows a small window of its own for a note without a pin; the widget lists the notes and tells the page which one is
-open. A note left while a width was chosen keeps it (`view`, stored beside its part in the column `anchor`): its pin stands only
+open. A note left while a width was chosen keeps it, with the height and the zoom (`view`, stored beside its part in the column `anchor`): its pin stands only
 about that width, and opening the note shows the website so again. At full width a note keeps nothing and stands at every width.
 
 A note is also a data type, `@rightplace/browser:page-note` (`applet.json` `dataTypes`): a row of the list can be dragged
@@ -81,7 +81,7 @@ RightPlace shows a card for such a link (`linkCard`).
 
 ## Not here yet
 
-Find in page, zoom, bookmarks and the inspector. Each needs a call RightPlace does not offer to
+Printing, a reload past what the site kept, bookmarks and the inspector. Each needs a call RightPlace does not offer to
 Applets yet.
 
 ## Build and run

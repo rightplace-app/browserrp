@@ -1,25 +1,29 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { MonitorSmartphone, X } from "lucide-react";
-import { Button, Input, SegmentedToggle, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rightplace/ui";
-import { HEIGHT, PRESETS, WIDTH, ZOOMS, zoomLabel, type Laid, type PageSize } from "./size.js";
+import { Button, Input, SegmentedToggle } from "@rightplace/ui";
+import { keyText } from "./keys.js";
+import { HEIGHT, PRESETS, SLIDER, WIDTH, type Laid, type PageSize } from "./size.js";
+import { Tip } from "./Tip.js";
 
 interface Props {
   size: PageSize;
   laid: Laid;
   /** This RightPlace can show a website larger or smaller. */
   canZoom: boolean;
+  /** The largest zoom at which the whole website is seen, in percent. */
+  most: number;
   /** The number of the note whose width and zoom are shown for now. */
   lentBy: number | null;
+  /** While the slider is held. */
+  onZooming(size: PageSize): void;
   onSize(size: PageSize): void;
   onBack(): void;
   onClose(): void;
 }
 
 /** Above the website: how wide it is laid out and how large it is shown. */
-export function SizeBar({ size, laid, canZoom, lentBy, onSize, onBack, onClose }: Props): ReactElement {
+export function SizeBar({ size, laid, canZoom, most, lentBy, onZooming, onSize, onBack, onClose }: Props): ReactElement {
   const preset = PRESETS.find((one) => one.width === size.width)?.id ?? "own";
-  // The bar offers steps; a note may have been left at another.
-  const steps = size.zoom !== null && !(ZOOMS as readonly number[]).includes(size.zoom) ? [...ZOOMS, size.zoom].sort((a, b) => a - b) : ZOOMS;
   return (
     <div className="comp-browser-size" role="toolbar" aria-label="Width and zoom of the website">
       <MonitorSmartphone className="comp-browser-size__icon" size={16} aria-hidden />
@@ -27,23 +31,14 @@ export function SizeBar({ size, laid, canZoom, lentBy, onSize, onBack, onClose }
         onChange={(id: string) => { const chosen = PRESETS.find((one) => one.id === id); if (chosen) onSize({ width: chosen.width, height: null, zoom: null }); }}
         options={PRESETS.map((one) => ({
           value: one.id as string,
-          label: one.label,
-          title: one.width === null ? "As wide as there is room" : `${one.width} pixels`,
+          label: <Tip label={one.width === null ? "As wide as there is room" : `${one.width} pixels wide`}>{one.label}</Tip>,
         }))} />
       <span className="comp-browser-size__field">
-        <Pixels label="Width in pixels" value={laid.site.width} limits={WIDTH} onTake={(width) => onSize({ ...size, width })} />
+        <Tip label="Width"><Pixels label="Width in pixels" value={laid.site.width} limits={WIDTH} onTake={(width) => onSize({ ...size, width })} /></Tip>
         <span className="comp-browser-size__unit">×</span>
-        <Pixels label="Height in pixels" value={laid.site.height} limits={HEIGHT} onTake={(height) => onSize({ ...size, width: size.width ?? laid.site.width, height })} />
+        <Tip label="Height"><Pixels label="Height in pixels" value={laid.site.height} limits={HEIGHT} onTake={(height) => onSize({ ...size, width: size.width ?? laid.site.width, height })} /></Tip>
       </span>
-      {canZoom && (
-        <Select value={size.zoom === null ? "fit" : String(size.zoom)} onValueChange={(value: string) => onSize({ ...size, zoom: value === "fit" ? null : Number(value) })}>
-          <SelectTrigger className="comp-browser-size__zoom" aria-label="Zoom"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="fit">{size.width !== null && laid.zoom < 1 && size.zoom === null ? `Fit (${Math.round(laid.zoom * 100)}%)` : "Fit"}</SelectItem>
-            {steps.map((zoom) => <SelectItem key={zoom} value={String(zoom)}>{zoomLabel(zoom)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      )}
+      {canZoom && <Zoom size={size} now={Math.round(laid.zoom * 100)} most={Math.min(SLIDER.max, most)} onZooming={onZooming} onSize={onSize} />}
       {/* An app from before `browserView.zoom` shows it as wide as there is room; the choice stays for the day it can. */}
       {!canZoom && size.width !== null && size.width > laid.site.width && (
         <span className="comp-browser-size__old">{`To see ${size.width} made smaller to fit, update the app interface: Settings, About & updates`}</span>
@@ -55,11 +50,37 @@ export function SizeBar({ size, laid, canZoom, lentBy, onSize, onBack, onClose }
           <Button size="sm" variant="outline" onClick={onBack}>Back to mine</Button>
         </span>
       ) : (
-        <Button className="comp-browser-size__close" size="sm" variant="ghost" aria-label="Close, show the website full" title="Close, show the website full" onClick={onClose}>
-          <X size={16} aria-hidden />
-        </Button>
+        <Tip label="Close, show the website full" className="comp-browser-size__close">
+          <Button size="sm" variant="ghost" aria-label="Close, show the website full" onClick={onClose}><X size={16} aria-hidden /></Button>
+        </Tip>
       )}
     </div>
+  );
+}
+
+/** The zoom that is shown now, a press on which goes back to "Fit", and a slider beside it. */
+function Zoom({ size, now, most, onZooming, onSize }: { size: PageSize; now: number; most: number; onZooming(size: PageSize): void; onSize(size: PageSize): void }): ReactElement {
+  /** What the slider was moved to and not let go of yet. */
+  const held = useRef<number | null>(null);
+  const reset = size.width === null ? "The website's own size" : "Fit to the page";
+  const letGo = () => {
+    if (held.current === null) return;
+    const zoom = held.current;
+    held.current = null;
+    onSize({ ...size, zoom });
+  };
+  return (
+    <span className="comp-browser-size__zoom">
+      <Tip label={reset} shortcut={keyText("0")}>
+        <button type="button" className="comp-browser-size__percent" aria-label={`Zoom ${now}%. ${reset}`} aria-pressed={size.zoom === null} onClick={() => onSize({ ...size, zoom: null })}>{now}%</button>
+      </Tip>
+      <Tip label="Zoom" shortcut={`${keyText("−")} ${keyText("+")}`}>
+        <input type="range" className="comp-browser-size__slider" aria-label="Zoom" aria-valuetext={`${now}%`} min={SLIDER.min} max={Math.max(SLIDER.min + 1, most)} step={1}
+          disabled={most <= SLIDER.min} value={Math.min(now, Math.max(SLIDER.min + 1, most))}
+          onChange={(event) => { held.current = Number(event.target.value); onZooming({ ...size, zoom: held.current }); }}
+          onPointerUp={letGo} onKeyUp={letGo} onBlur={letGo} />
+      </Tip>
+    </span>
   );
 }
 

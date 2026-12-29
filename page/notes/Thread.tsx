@@ -4,10 +4,12 @@ import { Bot, Trash2 } from "lucide-react";
 import { Avatar, PersonAvatar } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { sizeLabel } from "../size.js";
+import { Tip } from "../Tip.js";
 import type { NoteAuthor, NoteCalls, PageNote } from "./api.js";
 import type { NotePerson } from "./link.js";
 import { NoteField } from "./NoteField.js";
 import { pieces } from "./noteText.js";
+import { Tool } from "./Tool.js";
 
 /** How a name is shown: the reader is "You". */
 export function nameOf(who: NoteAuthor, people: readonly NotePerson[], me: string | null): string {
@@ -70,7 +72,7 @@ function Said({ ctx, face, author, name, at, body, people, onDelete }: { ctx: Ap
       <div className="comp-page-notes__said-text">
         <div className="comp-page-notes__row-head">
           <b>{name}</b>{author.kind === "agent" && <span className="comp-page-notes__agent">Agent</span>}<Time at={at} />
-          {onDelete && <button type="button" className="comp-page-notes__tool comp-page-notes__said-delete" aria-label="Delete reply" title="Delete reply" onClick={onDelete}><Trash2 size={14} aria-hidden /></button>}
+          {onDelete && <Tool label="Delete reply" className="comp-page-notes__said-delete" onClick={onDelete}><Trash2 size={14} aria-hidden /></Tool>}
         </div>
         <p className="comp-page-notes__words">
           {pieces(body).map((piece, index) => {
@@ -98,5 +100,5 @@ export function timeOf(at: number): string {
 
 export function Time({ at }: { at: number }) {
   const date = new Date(at);
-  return <time className="comp-page-notes__small" dateTime={date.toISOString()} title={date.toLocaleString()}>{timeOf(at)}</time>;
+  return <Tip label={date.toLocaleString()}><time className="comp-page-notes__small" dateTime={date.toISOString()}>{timeOf(at)}</time></Tip>;
 }

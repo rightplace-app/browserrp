@@ -49,12 +49,13 @@ import {
   type FoundVisit,
   type SavedTabs,
 } from "./tabs.js";
-import { agentSdk, HOLD_MS } from "./agentViews.js";
+import { historyOf, agentSdk, HOLD_MS } from "./agentViews.js";
 import { notesOf, tellMentions } from "./notes/api.js";
 import { useNotesPage, type NotesPageSide } from "./notes/useNotesPage.js";
 import { SizeBar } from "./SizeBar.js";
 import { SizeFrame } from "./SizeFrame.js";
-import { FULL, layOut, NO_CHOICE, readChoice, type PageSize } from "./size.js";
+import { commandOf, pressed, type PressedKey } from "./keys.js";
+import { FULL, layOut, mostZoom, nextZoom, NO_CHOICE, readChoice, type PageSize } from "./size.js";
 import { usePeople, useSmallPictures } from "./people.js";
 import { tabToTell, usePresence } from "./presence.js";
 import { finishHandOff, keepTab, loadTabs, saveTabs, type CommonTabs, type HandOff } from "./tabStore.js";
@@ -542,9 +543,15 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     [commitTabs],
   );
 
+  /** Addresses of tabs that were closed here, the last one at the end: Cmd/Ctrl+Shift+T opens them again. */
+  const closedTabs = useRef<string[]>([]);
+  const noteClosed = (tabs: BrowserTab[] | undefined) => {
+    closedTabs.current = [...closedTabs.current, ...(tabs ?? []).flatMap((tab) => (tab.url === null ? [] : [tab.url]))].slice(-20);
+  };
   const closeTabId = useCallback(
     (id: string) => {
       if (onlyLooks && commonRef.current.has(id)) return;
+      noteClosed(tabsStateRef.current?.tabs.filter((tab) => tab.id === id));
       commitTabs((state) => closeTab(state, id));
     },
     [commitTabs, onlyLooks],
@@ -556,6 +563,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       if (!current) return;
       const tab = current.tabs.find((candidate) => candidate.id === id);
       if (!tab || current.tabs.length === 1) return;
+      noteClosed(current.tabs.filter((other) => other.id !== id));
       commitTabs(() => ({ tabs: [tab], activeId: tab.id }));
     },
     [commitTabs],
@@ -580,37 +588,43 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     [commitTabs],
   );
 
+  const zoomBy = useRef<(step: 1 | -1 | 0) => void>(() => {});
   const handleKey = useCallback(
-    (rawKey: string): boolean => {
-      const key = rawKey.toLowerCase();
+    (key: PressedKey): boolean => {
       const current = tabsStateRef.current;
-      if (!current) return false;
+      const command = commandOf(key);
+      if (!current || !command) return false;
       const handle = handlesRef.current.get(current.activeId);
-      if (key === "l") {
-        openAddressBox("current");
-        return true;
+      switch (command.do) {
+        case "address": openAddressBox("current"); break;
+        case "reload": handle?.reload(); break;
+        case "back": handle?.back(); break;
+        case "forward": handle?.forward(); break;
+        case "stop": handle?.stop(); break;
+        case "history": void historyOf(sdk)?.({ view: "history" }).catch(() => {}); break;
+        case "zoom": zoomBy.current(command.by); break;
+        case "zoom-fit": zoomBy.current(0); break;
+        case "tab": {
+          const tab = command.at === 9 ? current.tabs[current.tabs.length - 1] : current.tabs[command.at - 1];
+          if (tab) selectTabId(tab.id);
+          break;
+        }
+        case "step": {
+          const at = current.tabs.findIndex((tab) => tab.id === current.activeId);
+          selectTabId(current.tabs[(at + command.by + current.tabs.length) % current.tabs.length].id);
+          break;
+        }
+        case "reopen": {
+          // None closed here: the app may open one of its own again.
+          const url = closedTabs.current.pop();
+          if (url === undefined) return false;
+          if (current.tabs.length < MAX_TABS) commitTabs((state) => addTab(state, url));
+          break;
+        }
       }
-      if (key === "r") {
-        handle?.reload();
-        return true;
-      }
-      if (key === "[") {
-        handle?.back();
-        return true;
-      }
-      if (key === "]") {
-        handle?.forward();
-        return true;
-      }
-      if (/^[1-9]$/.test(key)) {
-        const n = Number(key);
-        const tab = n === 9 ? current.tabs[current.tabs.length - 1] : current.tabs[n - 1];
-        if (tab) selectTabId(tab.id);
-        return true;
-      }
-      return false;
+      return true;
     },
-    [openAddressBox, selectTabId],
+    [commitTabs, openAddressBox, sdk, selectTabId],
   );
 
   const notesRef = useRef<NotesPageSide | null>(null);
@@ -689,7 +703,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           break;
         }
         case "shortcut":
-          handleKey(event.key);
+          if (!event.alt) handleKey({ key: event.key.toLowerCase(), shift: event.shift === true });
           break;
         case "focus":
           setAddressBox(null);
@@ -755,11 +769,8 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   // The same keys while the keyboard is in this page.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-      const key = event.key.toLowerCase();
-      if (key === "l" || key === "r" || key === "[" || key === "]" || /^[1-9]$/.test(key)) {
-        if (handleKey(key)) event.preventDefault();
-      }
+      const key = pressed(event);
+      if (key && handleKey(key)) event.preventDefault();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -887,13 +898,24 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     [room?.width, room?.height, size.width, size.height, size.zoom, canZoom],
   );
   const sizeBar = activeAddress !== null && (choice.open || lent !== null);
+  const most = room ? mostZoom(size, room) : 500;
+  /** The bar was opened by a zoom key, to show how large the website is now: at its own size again it goes. */
+  const openedByKey = useRef(false);
+  zoomBy.current = (step) => {
+    if (!canZoom || activeAddress === null || !room) return;
+    const zoom = step === 0 ? null : nextZoom(Math.round((laid?.zoom ?? 1) * 100), step, most);
+    if (step !== 0 && zoom === null) return;
+    if (!choice.open && !lent) openedByKey.current = true;
+    const next = { width: size.width, height: size.height, zoom: size.width === null && zoom === 100 ? null : zoom };
+    if (openedByKey.current && next.width === null && next.zoom === null) { openedByKey.current = false; void setChoice({ ...choice, open: false, zoom: null }); } else void choose(next);
+  };
   const choose = (next: PageSize) => { setLent(null); return setChoice({ open: true, width: next.width, height: next.height, zoom: next.zoom }); };
   const { side: notesSide, popup: notePopup } = useNotesPage(ctx, sdk, {
     enabled: opening.state === "ready" && tabVisible && !!resourceId && !isToolTab(resourceId) && !privateRef.current && activeAddress !== null,
     resourceId, viewId: activeViewId, url: activeAddress, title: activeTab?.title ?? "", loading: activeLoading, go: showPage,
-    size, room, zoom: laid?.zoom ?? 1,
-    view: room && laid ? { x: room.x + laid.x, y: room.y, width: laid.width, height: laid.height } : room,
-    showAs: (as, note) => setLent({ size: { ...as, height: null }, note }),
+    size, height: size.width !== null && laid ? laid.site.height : null, room, zoom: laid?.zoom ?? 1,
+    view: room && laid ? { x: room.x + laid.x, y: room.y + laid.y, width: laid.width, height: laid.height } : room,
+    showAs: (as, note) => setLent({ size: as, note }),
     takeKeyboard: () => activeHandle()?.blur(),
   });
   notesRef.current = notesSide;
@@ -1222,8 +1244,13 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           size={size}
           laid={laid ?? layOut(size, room ?? { width: 0, height: 0 }, canZoom)}
           canZoom={canZoom}
+          most={most}
           lentBy={lent?.note ?? null}
-          onSize={(next) => void choose(next)}
+          onZooming={setDragging}
+          onSize={(next) => {
+            openedByKey.current = false;
+            void choose(next).catch(() => {}).then(() => setDragging(null));
+          }}
           onBack={() => setLent(null)}
           onClose={() => void setChoice({ ...choice, open: false })}
         />

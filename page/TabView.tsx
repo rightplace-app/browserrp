@@ -179,8 +179,8 @@ export default function TabView({ tab, visible, sdk, laid, onTabEvent, register,
         visible={visible && !covered}
         onEvent={onEvent}
         onError={setRefusal}
-        className={laid ? "absolute top-0" : "absolute inset-0"}
-        style={laid ? { left: laid.x, width: laid.width, height: laid.height } : undefined}
+        className={laid ? "absolute" : "absolute inset-0"}
+        style={laid ? { left: laid.x, top: laid.y, width: laid.width, height: laid.height } : undefined}
       />
       {visible && covered && (
         <div className="comp-browser-applet__notice absolute inset-0 flex items-center justify-center bg-background p-6">

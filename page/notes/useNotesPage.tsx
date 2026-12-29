@@ -43,13 +43,15 @@ export interface NotesPage {
   loading: boolean;
   /** How the website is shown now, and where, in pixels of this page. */
   size: PageSize;
+  /** How much of the website is seen from top to bottom, in its own pixels; null where it fills the page. */
+  height: number | null;
   /** 1 is the website's own size: the pins stay as large whatever it is. */
   zoom: number;
   room: Box | null;
   view: Box | null;
   go(url: string): void;
   /** Shows the website as it was when this note was left. */
-  showAs(size: { width: number; zoom: number | null }, note: number): void;
+  showAs(size: { width: number; height: number | null; zoom: number | null }, note: number): void;
   /** Takes the keyboard from the website. */
   takeKeyboard(): void;
 }
@@ -119,13 +121,13 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   const tell = useRef(() => {});
   tell.current = () => {
     if (!enabled || !url) return;
-    say.current({ kind: "here", from: from.current, resourceId, url, title, icon, marks: !!marksOf(sdk) && !!viewId, size: { width: size.width, height: size.height, zoom: size.zoom }, canWrite, people: named });
+    say.current({ kind: "here", from: from.current, resourceId, url, title, icon, marks: !!marksOf(sdk) && !!viewId, size: { width: size.width, height: shown.height, zoom: size.zoom }, canWrite, people: named });
     for (const face of faces) say.current({ kind: "face", from: from.current, ...face });
   };
   useEffect(() => {
     if (!enabled || !url) return;
     tell.current();
-  }, [enabled, resourceId, viewId, url, title, icon, size.width, size.zoom, canWrite, people, me, facesKey]);
+  }, [enabled, resourceId, viewId, url, title, icon, size.width, shown.height, size.zoom, canWrite, people, me, facesKey]);
   useEffect(() => {
     if (!enabled) return;
     const id = from.current;
@@ -224,7 +226,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
       const body = stored(did.text, did.mentions.map((one) => ({ token: one.token, accountId: one.id })));
       if (draft) {
         void kept(did.n, async () => {
-          const { id } = await notes.calls.addNote({ page: draft.url, title: draft.title, anchor: draft.anchor, view: noteView(size), body });
+          const { id } = await notes.calls.addNote({ page: draft.url, title: draft.title, anchor: draft.anchor, view: noteView(size, shown.height), body });
           await notes.reload();
           added(id);
         });
@@ -240,12 +242,16 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   useEffect(() => {
     if (!wanted || !target || loading) return;
     // At another width first: its pins stand only there.
-    if (target.view && (target.view.width !== size.width || target.view.zoom !== size.zoom)) { now.current.showAs(target.view, target.number); return; }
+    const { view: left } = target;
+    if (left && (left.width !== size.width || left.zoom !== size.zoom || (left.height != null && left.height !== size.height))) {
+      now.current.showAs({ width: left.width, height: left.height ?? null, zoom: left.zoom }, target.number);
+      return;
+    }
     if (wanted.popup) { setDraft(null); setOpen(target.id); }
     setWanted(null);
     const view = now.current.viewId;
     if (target.anchor && view) window.setTimeout(() => void marksOf(sdk)?.show({ viewId: view, id: target.id }).catch(() => {}), SETTLE_MS);
-  }, [wanted, target, loading, size.width, size.zoom, sdk]);
+  }, [wanted, target, loading, size.width, size.height, size.zoom, sdk]);
   // A note that is gone, or a page that does not load: it is not waited for.
   useEffect(() => {
     if (!wanted) return;
@@ -316,7 +322,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   const popup = (
     <>
       {enabled && !onPage && shown.room && shown.view && (draft || opened) && (
-        <NotePopup key={about} ctx={ctx} note={opened} draft={draft} size={size} room={shown.room} view={shown.view}
+        <NotePopup key={about} ctx={ctx} note={opened} draft={draft} size={size} height={shown.height} room={shown.room} view={shown.view}
           people={named} me={reader} faces={pictures} canWrite={canWrite} missing={missing.has(about!)} calls={notes.calls} after={notes.reload}
           onAdded={added} onTyping={(on) => { typing.current = on; }} onClose={close} />
       )}
