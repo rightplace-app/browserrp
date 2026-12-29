@@ -243,7 +243,7 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
   const elsewhere = listed?.filter((one) => !standsHere(one)) ?? [];
   const row = (one: PageNote) => (
     <Row key={one.id} ctx={ctx} note={one} resourceId={here.resourceId} name={nameOf(one.author, here.people, me)} face={face(one.author, 28)} onOpen={() => show(one)}
-      more={[scope === "all" && (one.title || hostOf(one.page)), one.view && sizeLabel(one.view), one.replies.length > 0 && `${one.replies.length} ${one.replies.length === 1 ? "reply" : "replies"}`,
+      more={[scope === "all" && (one.title || hostOf(one.page)), one.view && sizeLabel(one.view), one.replies.length > 0 && `${one.replies.length} ${one.replies.length === 1 ? "reply" : "replies"}`, one.picture && "Screenshot",
         scope === "page" && missing.has(one.id) && "Not on the page any more"].filter(Boolean).join(" · ")} />
   );
   return (

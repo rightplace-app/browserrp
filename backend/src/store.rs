@@ -260,7 +260,11 @@ fn common_rows(ctx: Host) -> Result<Vec<Row>, MethodError> {
 /// Runs `action` with nobody else changing this Browser's list. Core also releases the
 /// lock when the call ends.
 pub fn with_lock<T>(ctx: Host, resource_id: &str, action: impl FnOnce() -> Result<T, MethodError>) -> Result<T, MethodError> {
-    let granted = ctx.op("lock.acquire", json!({ "key": format!("tabs:{resource_id}") }))?;
+    locked(ctx, &format!("tabs:{resource_id}"), action)
+}
+
+pub fn locked<T>(ctx: Host, key: &str, action: impl FnOnce() -> Result<T, MethodError>) -> Result<T, MethodError> {
+    let granted = ctx.op("lock.acquire", json!({ "key": key }))?;
     let outcome = action();
     let _ = ctx.op("lock.release", json!({ "lockRef": granted.get("lockRef").cloned().unwrap_or(Value::Null) }));
     outcome

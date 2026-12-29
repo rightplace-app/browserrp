@@ -192,6 +192,13 @@ const CSS = `
 .comp-page-notes__said-delete { margin-left: auto; }
 .comp-page-notes__agent { flex: none; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--foreground) 10%, transparent); font-size: 12px; }
 .comp-page-notes__words { white-space: pre-wrap; }
+.comp-page-notes__picture { display: block; align-self: flex-start; max-width: 100%; margin-top: 6px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.comp-page-notes__picture:hover { border-color: var(--foreground); }
+.comp-page-notes__picture img { display: block; width: auto; max-width: 100%; height: auto; max-height: 180px; }
+.comp-page-notes__picture-none { display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
+.comp-note-picture__note { flex: 1; text-align: right; }
+.comp-note-picture__body { display: grid; place-items: center; min-height: 120px; padding: 16px; overflow: auto; }
+.comp-note-picture__body img { max-width: 100%; max-height: 75vh; object-fit: contain; }
 .comp-page-notes__mention { border-radius: 4px; background: color-mix(in srgb, var(--primary) 16%, transparent); font-weight: 600; }
 .comp-page-notes__link { text-decoration: underline; }
 .comp-page-notes__lines { display: flex; flex-direction: column; gap: 12px; padding: 8px; }
