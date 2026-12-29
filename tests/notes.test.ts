@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PageNote } from "../page/notes/api.js";
-import { handedNote, NOTE_TYPE } from "../page/notes/handed.js";
+import { EVERY_FORM, handedNote, NOTE_TYPE } from "../page/notes/handed.js";
 import { readFromPage, readFromWidget } from "../page/notes/link.js";
-import { asked, choices, pieces, preview, stored, tokenFor } from "../page/notes/noteText.js";
+import { asked, choices, pieces, preview, sentReply, stored, tokenFor } from "../page/notes/noteText.js";
 
 const people = [{ accountId: "me", name: "Ann Lee", me: true }, { accountId: "b1", name: "Ben Ray", me: false }, { accountId: "b2", name: "Ben Ray", me: false }, { accountId: "k", name: "김민수", me: false }];
 
@@ -27,6 +27,15 @@ describe("a note's text", () => {
   });
   it("takes nothing else for a link", () => {
     expect(pieces("[x](javascript:alert(1)) <b>")).toEqual([{ text: "[x](javascript:alert(1)) <b>" }]);
+    expect(pieces("[x](https://desk.example/)")).toEqual([{ text: "[x](" }, { link: "https://desk.example/" }, { text: ")" }]);
+  });
+  it("keeps what became of a sent note as a link by its name", () => {
+    const reply = sentReply("Created Fix [the]\n title", "rightplace://app/resource/b1?item=task:t1")!;
+    expect(reply).toBe("[Created Fix \\[the\\] title](https://rightplace.app/open#/resource/b1?item=task:t1)");
+    expect(pieces(reply)).toEqual([{ place: "Created Fix [the] title", link: "https://rightplace.app/open#/resource/b1?item=task:t1" }]);
+    expect(preview(`${reply} ok`)).toBe("Created Fix [the] title ok");
+    expect(pieces(sentReply("", "rightplace://app/resource/b1")!)).toEqual([{ place: "Sent", link: "https://rightplace.app/open#/resource/b1" }]);
+    for (const open of [undefined, "https://desk.example/", "rightplace://app/a b", "rightplace://app/a)(b"]) expect(sentReply("Created", open)).toBeNull();
   });
 });
 

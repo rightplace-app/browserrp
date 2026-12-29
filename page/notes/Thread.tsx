@@ -79,6 +79,8 @@ function Said({ ctx, face, author, name, at, body, people, onDelete }: { ctx: Ap
               const known = people.find((one) => one.accountId === piece.accountId);
               return <span key={index} className="comp-page-notes__mention">{known ? `@${known.name}` : piece.mention}</span>;
             }
+            // RightPlace opens a link to one of its own places and shows its card.
+            if ("place" in piece) return <a key={index} href={piece.link} className="comp-page-notes__link">{piece.place}</a>;
             return <a key={index} href={piece.link} className="comp-page-notes__link" onClick={(event) => { event.preventDefault(); void ctx.sdk.openExternal?.(piece.link).catch(() => {}); }}>{piece.link}</a>;
           })}
         </p>

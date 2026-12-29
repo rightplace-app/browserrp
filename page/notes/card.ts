@@ -44,6 +44,7 @@ export function lookOf(doc: Document): Look {
 
 const textOf = (body: string, people: readonly NotePerson[]): Text[] => pieces(body).map((piece) => {
   if ("text" in piece) return { text: piece.text };
+  if ("place" in piece) return { text: piece.place, href: piece.link };
   if ("link" in piece) return { text: piece.link, href: piece.link };
   const known = people.find((one) => one.accountId === piece.accountId);
   return { text: known ? `@${known.name}` : piece.mention, strong: true };

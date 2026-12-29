@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BrowserViewEventLike, BrowserViewSdkLike } from "@rightplace/ui";
-import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import { parseResourceLink, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { hostOf } from "../address.js";
 import { usePeople, useSmallPictures } from "../people.js";
 import { near, noteView, type PageSize } from "../size.js";
@@ -214,7 +214,12 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
       }
     };
     if (did.action === "close") close();
-    else if (did.action === "link") void ctx.sdk.openExternal?.(did.href).catch(() => {});
+    else if (did.action === "link") {
+      // RightPlace opens one of its own places only after a click in this window, and a press on the website is none.
+      void ctx.sdk.openExternal?.(did.href).catch(() => {
+        if (parseResourceLink(did.href)) setAnswer((last) => ({ ...last, alert: "Open this link in Page Notes, in the right panel." }));
+      });
+    }
     else if (did.action === "send") {
       const body = stored(did.text, did.mentions.map((one) => ({ token: one.token, accountId: one.id })));
       if (draft) {
