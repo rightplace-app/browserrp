@@ -7,6 +7,7 @@ import {
   decodeSharedTabs,
   decodeTabs,
   encodeTabs,
+  sessionOf,
   mergeSavedTabs,
   mergeSharedTabs,
   mountedSet,
@@ -338,5 +339,21 @@ describe("iconsOf", () => {
       ],
     );
     expect([...icons]).toEqual([["localhost:4331", "data:image/png;base64,A"], ["github.com", "data:image/png;base64,G"]]);
+  });
+});
+
+describe("a tool's session", () => {
+  const state = { tabs: [{ id: "a", url: "https://a.example/", title: "" }, { id: "b", url: null, title: "" }, { id: "c", url: "https://c.example/", title: "" }], activeId: "c" };
+  it("opens again in the Browser it is saved as, with the same tab in front", () => {
+    const session = sessionOf(state)!;
+    expect(session).toEqual({ urls: ["https://a.example/", "https://c.example/"], active: 1 });
+    const next = openSeedUrls(openingTabs("", null, null), session.urls, session.active);
+    expect(next.tabs.map((tab) => tab.url)).toEqual(session.urls);
+    expect(next.tabs.find((tab) => tab.id === next.activeId)?.url).toBe("https://c.example/");
+    expect(sessionOf({ tabs: [{ id: "b", url: null, title: "" }], activeId: "b" })).toBeNull();
+    for (const odd of [undefined, 9, "x", null]) {
+      const at = openSeedUrls(openingTabs("", null, null), session.urls, odd);
+      expect(at.tabs.find((tab) => tab.id === at.activeId)?.url).toBe("https://a.example/");
+    }
   });
 });

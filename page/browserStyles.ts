@@ -176,6 +176,7 @@ const CSS = `
 .comp-page-notes__resolved { height: 24px; padding: 0 8px; border-radius: 6px; color: var(--muted-foreground); }
 .comp-page-notes__resolved--on { background: color-mix(in srgb, var(--foreground) 10%, transparent); color: var(--foreground); }
 .comp-page-notes__body { display: flex; flex: 1; flex-direction: column; gap: 4px; min-height: 0; padding: 8px; overflow-y: auto; overflow-wrap: anywhere; }
+.comp-page-notes__tool-notice { display: grid; justify-items: start; gap: 8px; padding: 16px 12px; }
 .comp-page-notes__empty { padding: 16px 12px; color: var(--muted-foreground); }
 .comp-page-notes__small { color: var(--muted-foreground); }
 .comp-page-notes__problem, .comp-note-field__error { padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--foreground) 8%, transparent); }

@@ -130,19 +130,26 @@ export function openSeedUrl(state: BrowserTabsState, url: string): BrowserTabsSt
   return addTab(state, url);
 }
 
-/** Opens the addresses a Workspace plan handed over: each becomes a tab, and the first of
- *  them is shown. */
-export function openSeedUrls(state: BrowserTabsState, urls: unknown[]): BrowserTabsState {
+/** What a tool tab has open, as the seed of the Browser it is saved as (`openSeedUrls`). */
+export function sessionOf(state: BrowserTabsState): { urls: string[]; active: number } | null {
+  const open = state.tabs.filter((tab) => tab.url !== null && isWebAddress(tab.url));
+  return open.length === 0 ? null : { urls: open.map((tab) => tab.url!), active: Math.max(0, open.findIndex((tab) => tab.id === state.activeId)) };
+}
+
+/** Opens the addresses a Workspace plan or a saved session handed over: each becomes a tab, and the one at `active`, else
+ *  the first of them, is shown. */
+export function openSeedUrls(state: BrowserTabsState, urls: unknown[], active: unknown = 0): BrowserTabsState {
   let next = state;
-  let first: string | null = null;
-  for (const url of urls) {
-    if (!isWebAddress(url)) continue;
-    const opened = openSeedUrl(next, url);
-    if (opened === next) continue;
-    next = opened;
-    first ??= next.activeId;
-  }
-  return first === null ? state : { ...next, activeId: first };
+  const opened = new Map<number, string>();
+  urls.forEach((url, at) => {
+    if (!isWebAddress(url)) return;
+    const after = openSeedUrl(next, url);
+    if (after === next) return;
+    next = after;
+    opened.set(at, next.activeId);
+  });
+  const shown = opened.get(active as number) ?? [...opened.values()][0];
+  return shown === undefined ? state : { ...next, activeId: shown };
 }
 
 export function addTab(state: BrowserTabsState, url: string | null, after: string = state.activeId): BrowserTabsState {

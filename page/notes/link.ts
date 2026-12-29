@@ -29,6 +29,8 @@ export interface Pin { id: string; anchor: NoteAnchor; label: string }
 export type FromPage =
   | ({ kind: "here" } & Here)
   | { kind: "gone"; from: string }
+  /** A Browser opened as a tool: it belongs to no Resource, so it has no notes. `savable`: RightPlace can make it one. */
+  | { kind: "tool"; from: string; savable: boolean }
   /** Rows of this Browser arrived from another computer. The widget belongs to no Resource, so RightPlace tells the page alone. */
   | { kind: "arrived"; from: string }
   /** Somebody's small picture: `who` is their account, or "me" for the person at this computer. */
@@ -43,6 +45,8 @@ export type FromWidget =
   | { kind: "hot"; to: string; id: string | null }
   | { kind: "pick"; to: string }
   | { kind: "cancelPick"; to: string }
+  /** "Save as resource" was pressed for a tool. */
+  | { kind: "save"; to: string }
   /** Bring the note into sight, at the width it was left at. `url`: its page. */
   | { kind: "show"; to: string; id: string; url: string };
 
@@ -69,6 +73,7 @@ export function readFromPage(value: unknown): FromPage | null {
       return { kind: "here", from, resourceId, url, title, icon: picture(said.icon), marks: said.marks === true, size: readSize(said.size), canWrite: said.canWrite === true, people };
     }
     case "gone": case "arrived": return { kind: said.kind, from };
+    case "tool": return { kind: "tool", from, savable: said.savable === true };
     case "face": {
       const [who, drawn] = [text(said.who, 200), picture(said.picture)];
       return who && drawn ? { kind: "face", from, who, picture: drawn } : null;
@@ -86,7 +91,7 @@ export function readFromWidget(value: unknown, me: string): FromWidget | null {
   if (said.kind === "hello") return { kind: "hello" };
   if (said.to !== me) return null;
   switch (said.kind) {
-    case "pick": case "cancelPick": return { kind: said.kind, to: me };
+    case "pick": case "cancelPick": case "save": return { kind: said.kind, to: me };
     case "hot": return { kind: "hot", to: me, id: text(said.id, 80) };
     case "show": {
       const [id, url] = [text(said.id, 80), text(said.url)];

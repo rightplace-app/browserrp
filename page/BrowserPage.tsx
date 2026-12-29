@@ -39,6 +39,7 @@ import {
   moveTabs,
   openSeedUrl,
   openSeedUrls,
+  sessionOf,
   openingTabs,
   sameTabs,
   selectSeedTab,
@@ -51,6 +52,7 @@ import {
 } from "./tabs.js";
 import { historyOf, agentSdk, HOLD_MS } from "./agentViews.js";
 import { notesOf, tellMentions } from "./notes/api.js";
+import { useToolNotice } from "./notes/useToolNotice.js";
 import { useNotesPage, type NotesPageSide } from "./notes/useNotesPage.js";
 import { SizeBar } from "./SizeBar.js";
 import { SizeFrame } from "./SizeFrame.js";
@@ -230,7 +232,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         } else if (seedUrl && isWebAddress(seedUrl)) {
           initialState = openSeedUrl(initialState, seedUrl);
         } else if (Array.isArray((seed as { urls?: unknown } | null)?.urls)) {
-          initialState = openSeedUrls(initialState, (seed as { urls: unknown[] }).urls);
+          initialState = openSeedUrls(initialState, (seed as { urls: unknown[] }).urls, (seed as { active?: unknown }).active);
         }
         tabsStateRef.current = initialState;
         startRef.current = start;
@@ -919,6 +921,18 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     takeKeyboard: () => activeHandle()?.blur(),
   });
   notesRef.current = notesSide;
+  // A tool tab tells RightPlace what it has open, so that it can become a Browser of its own ("Save as resource").
+  const isTool = isToolTab(resourceId);
+  const [savable, setSavable] = useState(false);
+  const session = isTool && opening.state === "ready" && tabsState && !privateRef.current ? JSON.stringify(sessionOf(tabsState)) : "null";
+  useEffect(() => {
+    if (!isTool || opening.state !== "ready") return;
+    let live = true;
+    // An older RightPlace refuses it.
+    void ctx.sdk.workspaces?.keepSession?.(JSON.parse(session)).then(() => { if (live) setSavable(true); }, () => {});
+    return () => { live = false; };
+  }, [ctx, isTool, opening.state, session]);
+  useToolNotice(ctx, isTool && tabVisible, savable);
   // A notification about a note leads here with `?item=note:<id>`.
   const linkedNote = /[?&]item=note:([\w-]{1,80})/.exec((ctx as { tabPath?: string }).tabPath ?? "")?.[1];
   useEffect(() => {

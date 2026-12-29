@@ -1,7 +1,7 @@
 // "Page Notes": the Browser's global widget, in the app's right panel (180 to 450 px). It follows the website that is shown
 // beside it: a Browser page in this window says what it shows (`link.ts`), and the widget reads that Browser's notes.
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Check, ChevronLeft, MessageSquarePlus, RotateCcw, Send, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, MessageSquarePlus, RotateCcw, Save, Send, Trash2 } from "lucide-react";
 import { Button, ConfirmProvider, Favicon, SegmentedToggle, Switch, useConfirm } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { hostOf } from "../address.js";
@@ -30,7 +30,9 @@ export function NotesWidget({ ctx }: { ctx: AppletCtx }): ReactElement {
         {here.shown ? <BrowserNotes key={here.shown.resourceId} ctx={ctx} link={here} here={here.shown} /> : (
           <>
             <header className="comp-page-notes__bar"><span className="comp-page-notes__title">Page Notes</span></header>
-            <p className="comp-page-notes__empty">Open a website in a Browser to see its notes, or to leave one.</p>
+            {here.tool ? <InTool savable={here.tool.savable} onSave={here.save} /> : (
+              <p className="comp-page-notes__empty">Open a website in a Browser to see its notes, or to leave one.</p>
+            )}
           </>
         )}
       </section>
@@ -38,8 +40,27 @@ export function NotesWidget({ ctx }: { ctx: AppletCtx }): ReactElement {
   );
 }
 
+/** Beside a Browser that was opened as a tool. */
+function InTool({ savable, onSave }: { savable: boolean; onSave(): void }): ReactElement {
+  return (
+    <div className="comp-page-notes__tool-notice" role="note">
+      <p>Page Notes work only in a Browser resource.</p>
+      {savable ? (
+        <>
+          <p className="comp-page-notes__small">Save this session into a browser resource. Its tabs stay open.</p>
+          <Button className="comp-page-notes__save" onClick={onSave}><Save size={16} aria-hidden />Save as resource</Button>
+        </>
+      ) : <p className="comp-page-notes__small">Open or add a Browser in a project to leave notes.</p>}
+    </div>
+  );
+}
+
 interface Link {
   shown: Here | null;
+  /** The Browser beside this is a tool, with no Resource and no notes. */
+  tool: { from: string; savable: boolean } | null;
+  /** Saves it as a resource: RightPlace asks where. */
+  save(): void;
   say(message: FromWidget): void;
   /** The pins the page did not find. */
   missing: ReadonlySet<string>;
@@ -55,6 +76,7 @@ interface Link {
 function useHere(ctx: AppletCtx): Link {
   const { views } = ctx;
   const [shown, setShown] = useState<Here | null>(null);
+  const [tool, setTool] = useState<Link["tool"]>(null);
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
   const [arrived, setArrived] = useState(0);
   const [faces, setFaces] = useState<ReadonlyMap<string, string>>(new Map());
@@ -75,8 +97,17 @@ function useHere(ctx: AppletCtx): Link {
         // The next message can come before this is drawn.
         now.current = next;
         setShown(next);
+        setTool(null);
         return;
       }
+      if (told.kind === "tool") {
+        now.current = null;
+        setShown(null);
+        setTool({ from: told.from, savable: told.savable });
+        endPick();
+        return;
+      }
+      if (told.kind === "gone") setTool((one) => (one?.from === told.from ? null : one));
       if (told.from !== now.current?.from) return;
       if (told.kind === "gone") { now.current = null; setShown(null); endPick(); }
       else if (told.kind === "picked") endPick();
@@ -98,7 +129,8 @@ function useHere(ctx: AppletCtx): Link {
     if (now.current) say({ kind: "cancelPick", to: now.current.from });
     endPick();
   }, [say, endPick]);
-  return { shown, say, missing, arrived, faces, pick, cancelPick };
+  const save = useCallback(() => { if (tool) say({ kind: "save", to: tool.from }); }, [say, tool]);
+  return { shown, tool, save, say, missing, arrived, faces, pick, cancelPick };
 }
 
 function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: Here }): ReactElement {
