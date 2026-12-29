@@ -1,15 +1,15 @@
 // "Page Notes": the Browser's global widget, in the app's right panel (180 to 450 px). It follows the website that is shown
 // beside it: a Browser page in this window says what it shows (`link.ts`), and the widget reads that Browser's notes.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Bot, Check, ChevronLeft, MessageSquarePlus, RotateCcw, Trash2 } from "lucide-react";
+import { Bot, Check, ChevronLeft, MessageSquarePlus, RotateCcw, Send, Trash2 } from "lucide-react";
 import { Avatar, Button, ConfirmProvider, Favicon, PersonAvatar, SegmentedToggle, Switch, useConfirm } from "@rightplace/ui";
 import { useSharedSetting, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { hostOf } from "../address.js";
 import { NOTES_CHANGED, notesOf, type NoteAnchor, type NoteAuthor, type NoteList, type PageNote } from "./api.js";
-import { handedNote, NOTE_OFFERS } from "./handed.js";
+import { EVERY_FORM, handedNote, NOTE_OFFERS } from "./handed.js";
 import { NOTES_TOPIC, readFromPage, type FromWidget, type Here, type NotePerson } from "./link.js";
 import { NoteField } from "./NoteField.js";
-import { pieces, preview } from "./noteText.js";
+import { pieces, preview, sentReply } from "./noteText.js";
 
 /** Its id in applet.json. */
 export const NOTES_PATH = "panel/page-notes";
@@ -196,6 +196,16 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
     }
   };
 
+  // RightPlace asks for the place, sends, and tells the person; what was made there is kept as an answer to the note.
+  const sendNote = ctx.sdk.dataTypes?.send;
+  const sendOn = async (one: PageNote) => {
+    setProblem(null);
+    const sent = await sendNote?.(handedNote(one, here.resourceId, EVERY_FORM)).catch(() => null);
+    if (sent === null) { setProblem("This note could not be sent. Try again."); return; }
+    const reply = sent?.state === "done" ? sentReply(sent.label, sent.open) : null;
+    if (reply && here.canWrite) await act(() => page.calls.replyToNote({ noteId: one.id, body: reply }));
+  };
+
   const top = (title: string, back?: () => void, tools?: ReactNode) => (
     <header className="comp-page-notes__bar">
       {back && <button type="button" className="comp-page-notes__tool" aria-label="Back to the notes" onClick={back}><ChevronLeft size={18} aria-hidden /></button>}
@@ -231,11 +241,14 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
     const isResolved = note.resolvedAt !== null;
     return (
       <>
-        {top(`Note ${note.number}`, () => setOpen(null), here.canWrite && (
+        {top(`Note ${note.number}`, () => setOpen(null), (
           <span className="comp-page-notes__tools">
-            <button type="button" className="comp-page-notes__tool" aria-label={isResolved ? "Open again" : "Resolve"} title={isResolved ? "Open again" : "Resolve"}
-              onClick={() => void act(() => page.calls.resolveNote({ noteId: note.id, resolved: !isResolved }))}>{isResolved ? <RotateCcw size={16} aria-hidden /> : <Check size={16} aria-hidden />}</button>
-            <button type="button" className="comp-page-notes__tool" aria-label="Delete note" title="Delete note" onClick={() => void remove(note.id, "note")}><Trash2 size={16} aria-hidden /></button>
+            {sendNote && <button type="button" className="comp-page-notes__tool" aria-label="Send to…" title="Send to…" onClick={() => void sendOn(note)}><Send size={16} aria-hidden /></button>}
+            {here.canWrite && <>
+              <button type="button" className="comp-page-notes__tool" aria-label={isResolved ? "Open again" : "Resolve"} title={isResolved ? "Open again" : "Resolve"}
+                onClick={() => void act(() => page.calls.resolveNote({ noteId: note.id, resolved: !isResolved }))}>{isResolved ? <RotateCcw size={16} aria-hidden /> : <Check size={16} aria-hidden />}</button>
+              <button type="button" className="comp-page-notes__tool" aria-label="Delete note" title="Delete note" onClick={() => void remove(note.id, "note")}><Trash2 size={16} aria-hidden /></button>
+            </>}
           </span>
         ))}
         <div className="comp-page-notes__body">
@@ -348,6 +361,8 @@ function Said({ ctx, face, author, name, at, body, people, onDelete }: { ctx: Ap
               const known = people.find((one) => one.accountId === piece.accountId);
               return <span key={index} className="comp-page-notes__mention">{known ? `@${known.name}` : piece.mention}</span>;
             }
+            // RightPlace opens a link to one of its own places and shows its card.
+            if ("place" in piece) return <a key={index} href={piece.link} className="comp-page-notes__link">{piece.place}</a>;
             return <a key={index} href={piece.link} className="comp-page-notes__link" onClick={(event) => { event.preventDefault(); void ctx.sdk.openExternal?.(piece.link).catch(() => {}); }}>{piece.link}</a>;
           })}
         </p>
