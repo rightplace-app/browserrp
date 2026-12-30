@@ -5,7 +5,7 @@ import type { Device } from "./devices.js";
 
 /** Long enough to cross to the list, and past it to the next one. */
 const CLOSE_MS = 160;
-const WIDTH_PX = 264;
+const WIDTH_PX = 296;
 /** Closes the list that is open: there is one at a time. */
 let closeOpen: (() => void) | null = null;
 
