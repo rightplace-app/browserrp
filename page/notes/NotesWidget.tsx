@@ -256,7 +256,7 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
       </header>
       {here.canWrite && (choosing ? (
         <div className="comp-page-notes__choosing" role="status">
-          <span className="comp-page-notes__choosing-text">Click a part of the page to put a note on it.</span>
+          <span className="comp-page-notes__choosing-text">{here.areas ? "Click a part of the page, or drag to draw an area." : "Click a part of the page to put a note on it."}</span>
           <Button variant="outline" size="sm" onClick={aboutPage}>Whole page</Button>
           <Button variant="outline" size="sm" onClick={link.cancelPick}>Cancel</Button>
         </div>

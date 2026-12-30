@@ -17,6 +17,8 @@ export interface Here {
   icon: string | null;
   /** Pins can be drawn and a part can be chosen in this view. */
   marks: boolean;
+  /** An area can be drawn there, too. An older RightPlace takes only a part. */
+  areas: boolean;
   /** How wide and how large the website is shown. */
   size: PageSize;
   /** The person may write in this Browser. */
@@ -70,7 +72,7 @@ export function readFromPage(value: unknown): FromPage | null {
         const { accountId, name, me } = (one ?? {}) as Record<string, unknown>;
         return text(accountId, 200) && text(name, 200) ? [{ accountId: accountId as string, name: name as string, me: me === true }] : [];
       });
-      return { kind: "here", from, resourceId, url, title, icon: picture(said.icon), marks: said.marks === true, size: readSize(said.size), canWrite: said.canWrite === true, people };
+      return { kind: "here", from, resourceId, url, title, icon: picture(said.icon), marks: said.marks === true, areas: said.areas === true, size: readSize(said.size), canWrite: said.canWrite === true, people };
     }
     case "gone": case "arrived": return { kind: said.kind, from };
     case "tool": return { kind: "tool", from, savable: said.savable === true };

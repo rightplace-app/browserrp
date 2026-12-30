@@ -138,7 +138,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   const tell = useRef(() => {});
   tell.current = () => {
     if (!enabled || !url) return;
-    say.current({ kind: "here", from: from.current, resourceId, url, title, icon, marks: !!marksOf(sdk) && !!viewId, size: { width: size.width, height: shown.height, zoom: size.zoom }, canWrite, people: named });
+    say.current({ kind: "here", from: from.current, resourceId, url, title, icon, marks: !!marksOf(sdk) && !!viewId, areas: !!marksOf(sdk)?.picture, size: { width: size.width, height: shown.height, zoom: size.zoom }, canWrite, people: named });
     for (const face of faces) say.current({ kind: "face", from: from.current, ...face });
   };
   useEffect(() => {
