@@ -305,6 +305,8 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
       return;
     }
     if (wanted.popup) { setDraft(null); setOpen(target.id); }
+    // The conversation of another note would lie over this one.
+    else setOpen((last) => (last === target.id ? last : null));
     setWanted(null);
     const view = now.current.viewId;
     if (target.anchor && view) window.setTimeout(() => void marksOf(sdk)?.show({ viewId: view, id: target.id }).catch(() => {}), SETTLE_MS);
