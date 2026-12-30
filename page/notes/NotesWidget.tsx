@@ -1,15 +1,16 @@
 // "Page Notes": the Browser's global widget, in the app's right panel (180 to 450 px). It follows the website that is shown
 // beside it: a Browser page in this window says what it shows (`link.ts`), and the widget reads that Browser's notes.
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Check, ChevronLeft, MessageSquarePlus, RotateCcw, Save, Send, Trash2 } from "lucide-react";
-import { Button, ConfirmProvider, Favicon, SegmentedToggle, Switch, useConfirm } from "@rightplace/ui";
-import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
+import { Check, ChevronLeft, EllipsisVertical, MessageSquarePlus, RotateCcw, Save, Send, Trash2 } from "lucide-react";
+import { Button, ConfirmProvider, ContextMenu, Favicon, SegmentedToggle, Switch, useConfirm, type ContextMenuState } from "@rightplace/ui";
+import type { AppletCtx, DataSendAnswer } from "@rightplace/applet-sdk/v2";
 import { hostOf } from "../address.js";
 import { Tip } from "../Tip.js";
 import { near, noteView, sizeLabel } from "../size.js";
 import type { NoteAuthor, PageNote } from "./api.js";
 import { EVERY_FORM, handedNote, NOTE_OFFERS } from "./handed.js";
 import { NOTES_TOPIC, readFromPage, type FromWidget, type Here } from "./link.js";
+import { isForNote, noteMenu, registeredActions, registeredOf, type DataAction } from "./noteMenu.js";
 import { NoteField } from "./NoteField.js";
 import { Tool } from "./Tool.js";
 import { preview, sentReply } from "./noteText.js";
@@ -176,13 +177,41 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
 
   // RightPlace asks for the place, sends, and tells the person; what was made there is kept as an answer to the note.
   const sendNote = ctx.sdk.dataTypes?.send;
-  const sendOn = async (one: PageNote) => {
+  const handOn = async (one: PageNote, hand: (() => Promise<DataSendAnswer>) | undefined) => {
     setProblem(null);
-    const sent = await sendNote?.(handedNote(one, here.resourceId, EVERY_FORM)).catch(() => null);
+    const sent = await hand?.().catch(() => null);
     if (sent === null) { setProblem("This note could not be sent. Try again."); return; }
     const reply = sent?.state === "done" ? sentReply(sent.label, sent.open) : null;
     if (reply && here.canWrite) await act(() => page.calls.replyToNote({ noteId: one.id, body: reply }));
   };
+  const sendOn = (one: PageNote) => handOn(one, sendNote && (() => sendNote(handedNote(one, here.resourceId, EVERY_FORM))));
+  // The same words for an Applet that registered an action of its own: its window makes the thing.
+  const runOn = (one: PageNote, action: DataAction) => handOn(one, async () => registeredOf(ctx.sdk).run!(action.id, handedNote(one, here.resourceId, EVERY_FORM)));
+  const resolve = (one: PageNote) => act(() => page.calls.resolveNote({ noteId: one.id, resolved: one.resolvedAt === null }));
+
+  // One menu for a note, by a right-click and by its three dots.
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const asked = useRef(0);
+  const openMenu = async (one: PageNote, x: number, y: number) => {
+    const turn = ++asked.current;
+    const actions = await registeredActions(ctx.sdk);
+    if (asked.current !== turn) return;
+    const items = noteMenu({
+      actions, resolved: one.resolvedAt !== null, canWrite: here.canWrite,
+      onRun: (action) => void runOn(one, action), ...(sendNote ? { onSend: () => void sendOn(one) } : {}),
+      onResolve: () => void resolve(one), onDelete: () => void remove(one.id, "note"),
+    });
+    if (items.length > 0) setMenu({ x, y, items });
+  };
+  const menuAt = (one: PageNote) => (event: MouseEvent) => {
+    if (!isForNote(event.target, String(window.getSelection() ?? ""))) return;
+    event.preventDefault();
+    void openMenu(one, event.clientX, event.clientY);
+  };
+  const dots = (one: PageNote) => (
+    <Tool label="More" onClick={(event) => { const at = event.currentTarget.getBoundingClientRect(); void openMenu(one, at.left, at.bottom + 4); }}><EllipsisVertical size={16} aria-hidden /></Tool>
+  );
+  const menuLayer = <ContextMenu state={menu} onClose={() => setMenu(null)} keyboard />;
 
   const top = (title: string, back?: () => void, tools?: ReactNode) => (
     <header className="comp-page-notes__bar">
@@ -223,16 +252,18 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
             {sendNote && <Tool label="Send to…" onClick={() => void sendOn(note)}><Send size={16} aria-hidden /></Tool>}
             {here.canWrite && <>
               <Tool label={isResolved ? "Open again" : "Resolve"}
-                onClick={() => void act(() => page.calls.resolveNote({ noteId: note.id, resolved: !isResolved }))}>{isResolved ? <RotateCcw size={16} aria-hidden /> : <Check size={16} aria-hidden />}</Tool>
+                onClick={() => void resolve(note)}>{isResolved ? <RotateCcw size={16} aria-hidden /> : <Check size={16} aria-hidden />}</Tool>
               <Tool label="Delete note" onClick={() => void remove(note.id, "note")}><Trash2 size={16} aria-hidden /></Tool>
             </>}
+            {dots(note)}
           </span>
         ))}
-        <div className="comp-page-notes__body">
+        <div className="comp-page-notes__body" onContextMenu={menuAt(note)}>
           {alert}
           <NoteThread ctx={ctx} note={note} people={here.people} me={me} faces={faces} canWrite={here.canWrite} missing={missing.has(note.id)}
             calls={page.calls} after={after} remove={(id, what) => void remove(id, what)} />
         </div>
+        {menuLayer}
       </>
     );
   }
@@ -242,7 +273,7 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
   const standsHere = (one: PageNote) => scope === "all" || one.view === null || near(one.view.width, here.size.width);
   const elsewhere = listed?.filter((one) => !standsHere(one)) ?? [];
   const row = (one: PageNote) => (
-    <Row key={one.id} ctx={ctx} note={one} resourceId={here.resourceId} name={nameOf(one.author, here.people, me)} face={face(one.author, 28)} onOpen={() => show(one)}
+    <Row key={one.id} ctx={ctx} note={one} resourceId={here.resourceId} name={nameOf(one.author, here.people, me)} face={face(one.author, 28)} onOpen={() => show(one)} onMenu={menuAt(one)} dots={dots(one)}
       more={[scope === "all" && (one.title || hostOf(one.page)), one.view && sizeLabel(one.view), one.replies.length > 0 && `${one.replies.length} ${one.replies.length === 1 ? "reply" : "replies"}`, one.picture && "Screenshot",
         scope === "page" && missing.has(one.id) && "Not on the page any more"].filter(Boolean).join(" · ")} />
   );
@@ -287,13 +318,16 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
             </>
           )}
       </div>
+      {menuLayer}
     </>
   );
 }
 
 /** A note in the list. It can be dragged onto another Applet. */
-function Row({ ctx, note, resourceId, name, face, more, onOpen }: { ctx: AppletCtx; note: PageNote; resourceId: string; name: string; face: ReactNode; more: string; onOpen(): void }) {
-  const row = useRef<HTMLButtonElement>(null);
+function Row({ ctx, note, resourceId, name, face, more, onOpen, onMenu, dots }: {
+  ctx: AppletCtx; note: PageNote; resourceId: string; name: string; face: ReactNode; more: string; onOpen(): void; onMenu(event: MouseEvent): void; dots: ReactNode;
+}) {
+  const row = useRef<HTMLDivElement>(null);
   const latest = useRef(note);
   latest.current = note;
   useEffect(() => {
@@ -304,15 +338,18 @@ function Row({ ctx, note, resourceId, name, face, more, onOpen }: { ctx: AppletC
     });
   }, [ctx, resourceId]);
   return (
-    <button ref={row} type="button" className="comp-page-notes__row" onClick={onOpen} data-rp-data={NOTE_OFFERS}
+    <div ref={row} className="comp-page-notes__row" onContextMenu={onMenu} data-rp-data={NOTE_OFFERS}
       data-rp-id={note.id} data-rp-type="browser.note" data-rp-label={preview(note.body).slice(0, 120)} data-rp-source={resourceId}>
-      {face}
-      <span className="comp-page-notes__row-text">
-        <span className="comp-page-notes__row-head"><b>{name}</b><Time at={note.createdAt} /><span className="comp-page-notes__pin" aria-label={`Note ${note.number}`}>{note.number}</span></span>
-        <span className="comp-page-notes__row-body">{preview(note.body)}</span>
-        {more && <span className="comp-page-notes__small">{more}</span>}
-      </span>
-    </button>
+      <button type="button" className="comp-page-notes__row-open" onClick={onOpen}>
+        {face}
+        <span className="comp-page-notes__row-text">
+          <span className="comp-page-notes__row-head"><b>{name}</b><Time at={note.createdAt} /><span className="comp-page-notes__pin" aria-label={`Note ${note.number}`}>{note.number}</span></span>
+          <span className="comp-page-notes__row-body">{preview(note.body)}</span>
+          {more && <span className="comp-page-notes__small">{more}</span>}
+        </span>
+      </button>
+      {dots}
+    </div>
   );
 }
 

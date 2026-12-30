@@ -191,7 +191,9 @@ const CSS = `
 .comp-page-notes__empty { padding: 16px 12px; color: var(--muted-foreground); }
 .comp-page-notes__small { color: var(--muted-foreground); }
 .comp-page-notes__problem, .comp-note-field__error { padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
-.comp-page-notes__row { display: flex; gap: 8px; width: 100%; padding: 8px; border-radius: 8px; text-align: left; }
+.comp-page-notes__row { display: flex; align-items: flex-start; width: 100%; padding: 0 4px 0 0; border-radius: 8px; }
+.comp-page-notes__row-open { display: flex; flex: 1; gap: 8px; min-width: 0; padding: 8px 4px 8px 8px; border-radius: 8px; text-align: left; }
+.comp-page-notes__row > :last-child { flex: none; margin-top: 6px; }
 .comp-page-notes__pin { display: grid; flex: none; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 11px 11px 11px 3px; background: #2563eb; color: #fff; font-size: 12px; font-weight: 700; }
 .comp-page-notes__row-text, .comp-page-notes__said-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .comp-page-notes__row-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
