@@ -160,6 +160,9 @@ const CSS = `
 .comp-browser-size__lent { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
 .comp-browser-size__lent-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 640px) { .comp-browser-size__icon, .comp-browser-size__lent-text, .comp-browser-size__slider { display: none; } }
+/* "Back to mine" needs the room of the slider. */
+@container (max-width: 760px) { .comp-browser-size:has(.comp-browser-size__lent) .comp-browser-size__slider, .comp-browser-size__lent-text { display: none; } }
+.comp-browser-size__lent > button { flex: none; }
 /* The way out of the bar is always there. */
 @container (max-width: 470px) { .comp-browser-size__field { display: none; } }
 /* The small window beside a pin. */
@@ -198,7 +201,7 @@ const CSS = `
 .comp-page-notes__row-text, .comp-page-notes__said-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .comp-page-notes__row-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .comp-page-notes__row-head > b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.comp-page-notes__row-head > time { flex: none; }
+.comp-page-notes__row-head > time { flex: none; white-space: nowrap; }
 .comp-page-notes__row-body { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .comp-page-notes__quote { padding: 2px 0 2px 8px; border-left: 2px solid var(--border); color: var(--muted-foreground); }
 .comp-page-notes__said { display: flex; gap: 8px; padding: 6px 0; }

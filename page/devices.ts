@@ -34,7 +34,7 @@ export const DEVICES: Readonly<Record<DeviceKind, readonly Device[]>> = {
     { name: "Galaxy S26+, S26 Ultra", width: 412, height: 891 },
     { name: "Pixel 10", width: 412, height: 924 },
     { name: "iPhone Air", width: 420, height: 912 },
-    { name: "iPhone 17 Pro Max, 18 Pro Max", width: 440, height: 956 },
+    { name: "iPhone 17/18 Pro Max", width: 440, height: 956 },
   ],
 };
 
