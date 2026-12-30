@@ -146,11 +146,22 @@ const CSS = `
 .comp-browser-size__percent { min-width: 44px; height: 24px; padding: 0 6px; border-radius: 6px; color: var(--foreground); text-align: right; font-variant-numeric: tabular-nums; }
 .comp-browser-size__percent:hover { background: color-mix(in srgb, var(--foreground) 10%, transparent); }
 .comp-browser-size__slider { width: 120px; height: 16px; margin: 0; accent-color: var(--primary); }
+.comp-browser-size__reset { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--foreground); }
+.comp-browser-size__reset:hover { background: color-mix(in srgb, var(--foreground) 10%, transparent); }
+.comp-browser-size__reset:disabled { background: none; opacity: .7; }
+.comp-browser-devices { position: fixed; z-index: 100; padding: 4px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 8px 24px oklch(0 0 0 / 22%); }
+.comp-browser-devices__item { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 8px 0 4px; border-radius: 6px; text-align: left; }
+.comp-browser-devices__item:hover, .comp-browser-devices__item:focus-visible { outline: none; background: color-mix(in srgb, var(--foreground) 10%, transparent); }
+.comp-browser-devices__check { flex: none; }
+.comp-browser-devices__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comp-browser-devices__size { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .comp-browser-size__space { flex: 1; min-width: 0; }
 .comp-browser-size__old { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
 .comp-browser-size__lent { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
 .comp-browser-size__lent-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 640px) { .comp-browser-size__icon, .comp-browser-size__lent-text, .comp-browser-size__slider { display: none; } }
+/* The way out of the bar is always there. */
+@container (max-width: 470px) { .comp-browser-size__field { display: none; } }
 /* The small window beside a pin. */
 .comp-note-popup { position: fixed; z-index: 40; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; outline: none; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 12px 32px oklch(0 0 0 / 28%); }
 .comp-note-popup > .comp-page-notes__body { flex: 0 1 auto; }

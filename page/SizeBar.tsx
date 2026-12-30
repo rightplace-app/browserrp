@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { MonitorSmartphone, X } from "lucide-react";
+import { MonitorSmartphone, RotateCcw, X } from "lucide-react";
 import { Button, Input, SegmentedToggle } from "@rightplace/ui";
+import { DeviceMenu } from "./DeviceMenu.js";
+import { deviceOf, DEVICES, type DeviceKind } from "./devices.js";
 import { keyText } from "./keys.js";
 import { HEIGHT, PRESETS, SLIDER, WIDTH, type Laid, type PageSize } from "./size.js";
 import { Tip } from "./Tip.js";
@@ -23,7 +25,8 @@ interface Props {
 
 /** Above the website: how wide it is laid out and how large it is shown. */
 export function SizeBar({ size, laid, canZoom, most, lentBy, onZooming, onSize, onBack, onClose }: Props): ReactElement {
-  const preset = PRESETS.find((one) => one.width === size.width)?.id ?? "own";
+  const device = deviceOf(size);
+  const preset = device?.kind ?? PRESETS.find((one) => one.width === size.width)?.id ?? "own";
   return (
     <div className="comp-browser-size" role="toolbar" aria-label="Width and zoom of the website">
       <MonitorSmartphone className="comp-browser-size__icon" size={16} aria-hidden />
@@ -31,7 +34,10 @@ export function SizeBar({ size, laid, canZoom, most, lentBy, onZooming, onSize, 
         onChange={(id: string) => { const chosen = PRESETS.find((one) => one.id === id); if (chosen) onSize({ width: chosen.width, height: null, zoom: null }); }}
         options={PRESETS.map((one) => ({
           value: one.id as string,
-          label: <Tip label={one.width === null ? "As wide as there is room" : `${one.width} pixels wide`}>{one.label}</Tip>,
+          label: one.width === null ? <Tip label="As wide as there is room">{one.label}</Tip> : (
+            <DeviceMenu label={one.label} devices={DEVICES[one.id as DeviceKind]} chosen={device?.kind === one.id ? device.device : null}
+              onChoose={({ width, height }) => onSize({ width, height, zoom: null })}>{one.label}</DeviceMenu>
+          ),
         }))} />
       <span className="comp-browser-size__field">
         <Tip label="Width"><Pixels label="Width in pixels" value={laid.site.width} limits={WIDTH} onTake={(width) => onSize({ ...size, width })} /></Tip>
@@ -79,6 +85,9 @@ function Zoom({ size, now, most, onZooming, onSize }: { size: PageSize; now: num
           disabled={most <= SLIDER.min} value={Math.min(now, Math.max(SLIDER.min + 1, most))}
           onChange={(event) => { held.current = Number(event.target.value); onZooming({ ...size, zoom: held.current }); }}
           onPointerUp={letGo} onKeyUp={letGo} onBlur={letGo} />
+      </Tip>
+      <Tip label="Reset zoom" shortcut={keyText("0")}>
+        <button type="button" className="comp-browser-size__reset" aria-label="Reset zoom" disabled={size.zoom === null} onClick={() => onSize({ ...size, zoom: null })}><RotateCcw size={14} aria-hidden /></button>
       </Tip>
     </span>
   );

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { popupPlace } from "../page/notes/popupPlace.js";
+import { deviceOf, DEVICES } from "../page/devices.js";
 import { commandOf, pressed } from "../page/keys.js";
 import { dragged, FULL, layOut, mostZoom, near, nextZoom, NO_CHOICE, noteView, readChoice, sizeLabel, type PageSize } from "../page/size.js";
 
@@ -44,6 +45,13 @@ describe("how a website is shown", () => {
     expect(next).toEqual(size(960, 63));
     expect(Math.abs(layOut(next, room, true).width - 600)).toBeLessThan(6);
     expect(dragged(FULL, layOut(FULL, room, true), room, { side: 1, end: 1 }, 9, 9)).toBe(FULL);
+  });
+  it("offers devices whose size it takes, each once, and says which one is shown", () => {
+    const all = Object.values(DEVICES).flat();
+    expect(new Set(all.map((one) => `${one.width}x${one.height}`)).size).toBe(all.length);
+    for (const one of all) expect(readChoice({ open: true, width: one.width, height: one.height, zoom: null })).toMatchObject({ width: one.width, height: one.height });
+    for (const list of Object.values(DEVICES)) expect(list.map((one) => one.width)).toEqual(list.map((one) => one.width).sort((a, b) => a - b));
+    expect([deviceOf(size(402, null, 874))?.kind, deviceOf(size(1920, 50, 1080))?.device.name, deviceOf(size(402)), deviceOf(FULL)]).toEqual(["mobile", "Full HD", null, null]);
   });
   it("steps through the zooms of a browser, and never past what is seen whole", () => {
     expect([nextZoom(100, 1, 500), nextZoom(100, -1, 500), nextZoom(63, 1, 500), nextZoom(63, -1, 500), nextZoom(25, -1, 500), nextZoom(500, 1, 500)]).toEqual([110, 90, 67, 50, null, null]);
