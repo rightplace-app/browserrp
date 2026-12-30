@@ -164,7 +164,7 @@ const CSS = `
 @container (max-width: 760px) { .comp-browser-size:has(.comp-browser-size__lent) .comp-browser-size__slider, .comp-browser-size__lent-text { display: none; } }
 .comp-browser-size__lent > button { flex: none; }
 /* The way out of the bar is always there. */
-@container (max-width: 470px) { .comp-browser-size__field { display: none; } }
+@container (max-width: 470px) { .comp-browser-size__field, .comp-browser-size:has(.comp-browser-size__lent) .comp-browser-size__presets { display: none; } }
 /* The small window beside a pin. */
 .comp-note-popup { position: fixed; z-index: 40; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; outline: none; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 12px 32px oklch(0 0 0 / 28%); }
 .comp-note-popup > .comp-page-notes__body { flex: 0 1 auto; }
@@ -201,7 +201,7 @@ const CSS = `
 .comp-page-notes__row-text, .comp-page-notes__said-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .comp-page-notes__row-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .comp-page-notes__row-head > b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.comp-page-notes__row-head > time { flex: none; white-space: nowrap; }
+.comp-page-notes__row-head time { flex: none; white-space: nowrap; }
 .comp-page-notes__row-body { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .comp-page-notes__quote { padding: 2px 0 2px 8px; border-left: 2px solid var(--border); color: var(--muted-foreground); }
 .comp-page-notes__said { display: flex; gap: 8px; padding: 6px 0; }
