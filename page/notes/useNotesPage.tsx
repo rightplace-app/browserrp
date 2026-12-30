@@ -44,6 +44,9 @@ function notTaken(error: unknown): string {
 const SETTLE_MS = 400;
 /** How long a note waits for its page. */
 const WAIT_MS = 20_000;
+/** A view that has just been opened takes no pins yet: they are given again, this often and this far apart. */
+const GIVE_TIMES = 10;
+const GIVE_AGAIN_MS = 400;
 
 export interface NotesPage {
   /** False: a tool tab, private mode, or no page. Then there are no notes, and the widget hears nothing of this view. */
@@ -53,6 +56,8 @@ export interface NotesPage {
   url: string | null;
   title: string;
   loading: boolean;
+  /** Grows each time a page was loaded. */
+  loads: number;
   /** How the website is shown now, and where, in pixels of this page. */
   size: PageSize;
   /** How much of the website is seen from top to bottom, in its own pixels; null where it fills the page. */
@@ -173,8 +178,18 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
     const give = (pins: Pin[]) => marksOf(sdk)?.set({ viewId, marks: pins, ...(stands_ ? { hot: stands_ } : {}) }) ?? Promise.resolve();
     // An older RightPlace takes no area: its note stands at the corner alone.
     const plain = () => give(marks.map((pin) => ({ ...pin, anchor: { ...pin.anchor, width: undefined, height: undefined } })));
-    drawn.current = give(marks).catch(() => (marks.some((pin) => pin.anchor.width) ? plain() : undefined)).catch(() => {});
-  }, [sdk, viewId, url, loading, pinsKey, shown.zoom]);
+    let live = true;
+    const giveAll = async () => {
+      for (let time = 1; live; time += 1) {
+        try { await give(marks).catch((error) => (marks.some((pin) => pin.anchor.width) ? plain() : Promise.reject(error))); return; } catch {
+          if (time >= GIVE_TIMES) return;
+          await new Promise((done) => window.setTimeout(done, GIVE_AGAIN_MS));
+        }
+      }
+    };
+    drawn.current = giveAll();
+    return () => { live = false; };
+  }, [sdk, viewId, url, loading, shown.loads, pinsKey, shown.zoom]);
 
   // ── The conversation over its number ──
   const about = draft ? DRAFT : open;

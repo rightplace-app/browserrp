@@ -93,6 +93,8 @@ interface ViewInfo {
   canGoForward: boolean;
   /** The site's sign-in window is open: the person finishes there. */
   signingIn?: boolean;
+  /** How often a page was there: a quick one is never seen loading. */
+  loads?: number;
 }
 
 const EMPTY_VIEW_INFO: ViewInfo = { loading: false, canGoBack: false, canGoForward: false };
@@ -683,6 +685,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
             [tabId]: {
               ...prev[tabId],
               loading: event.loading,
+              loads: (prev[tabId]?.loads ?? 0) + (event.loading ? 0 : 1),
               canGoBack: event.canGoBack,
               canGoForward: event.canGoForward,
             },
@@ -933,7 +936,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const choose = (next: PageSize) => { setLent(null); return setChoice({ open: true, width: next.width, height: next.height, zoom: next.zoom }); };
   const { side: notesSide, popup: notePopup } = useNotesPage(ctx, sdk, {
     enabled: opening.state === "ready" && tabVisible && !!resourceId && !isToolTab(resourceId) && !privateRef.current && activeAddress !== null,
-    resourceId, viewId: activeViewId, url: activeAddress, title: activeTab?.title ?? "", loading: activeLoading, go: showPage,
+    resourceId, viewId: activeViewId, url: activeAddress, title: activeTab?.title ?? "", loading: activeLoading, loads: activeInfo.loads ?? 0, go: showPage,
     size, height: size.width !== null && laid ? laid.site.height : null, room, zoom: laid?.zoom ?? 1,
     view: room && laid ? { x: room.x + laid.x, y: room.y + laid.y, width: laid.width, height: laid.height } : room,
     showAs: (as, note) => setLent({ size: as, note }),
