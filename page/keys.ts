@@ -16,8 +16,8 @@ export function pressed(event: Pick<KeyboardEvent, "key" | "code" | "metaKey" | 
 }
 
 export type BrowserCommand =
-  | { do: "address" | "reload" | "reload-fresh" | "back" | "forward" | "stop" | "stop-loading" | "print" | "reopen" | "history" | "zoom-fit" }
-  | { do: "zoom" | "step"; by: 1 | -1 }
+  | { do: "address" | "reload" | "reload-fresh" | "back" | "forward" | "stop" | "stop-loading" | "print" | "reopen" | "history" | "zoom-fit" | "find" }
+  | { do: "zoom" | "step" | "find-step"; by: 1 | -1 }
   | { do: "tab"; at: number };
 
 /** What a browser does for it. "tab" 9 is the last one. */
@@ -28,13 +28,14 @@ export function commandOf({ key, shift, alt }: PressedKey): BrowserCommand | nul
   if (alt) return null;
   if (key === "=" || key === "+") return { do: "zoom", by: 1 };
   if (key === "-" && !shift) return { do: "zoom", by: -1 };
+  if (key === "g") return { do: "find-step", by: shift ? -1 : 1 };
   if (shift) {
     if (key === "[" || key === "]") return { do: "step", by: key === "]" ? 1 : -1 };
     return key === "t" ? { do: "reopen" } : key === "r" ? { do: "reload-fresh" } : null;
   }
   if (/^[1-9]$/.test(key)) return { do: "tab", at: Number(key) };
   const plain: Record<string, BrowserCommand> = {
-    l: { do: "address" }, r: { do: "reload" }, "[": { do: "back" }, "]": { do: "forward" }, ".": { do: "stop" }, y: { do: "history" }, "0": { do: "zoom-fit" },
+    l: { do: "address" }, r: { do: "reload" }, "[": { do: "back" }, "]": { do: "forward" }, ".": { do: "stop" }, y: { do: "history" }, f: { do: "find" }, "0": { do: "zoom-fit" },
   };
   return plain[key] ?? null;
 }

@@ -111,3 +111,9 @@ describe("the keys of a browser", () => {
     expect([of("t"), of("w"), of("k"), of("a"), of("z", true), of(",")]).toEqual([null, null, null, null, null, null]);
   });
 });
+
+it("finds in the website with F, and goes on with G", () => {
+  expect(commandOf({ key: "f", shift: false })).toEqual({ do: "find" });
+  expect(commandOf({ key: "f", shift: true })).toBeNull();
+  expect([commandOf({ key: "g", shift: false }), commandOf({ key: "g", shift: true })]).toEqual([{ do: "find-step", by: 1 }, { do: "find-step", by: -1 }]);
+});

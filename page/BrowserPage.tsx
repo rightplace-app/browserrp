@@ -56,6 +56,7 @@ import { useToolNotice } from "./notes/useToolNotice.js";
 import { useLibraryPage } from "./library/useLibraryPage.js";
 import { movedAside } from "./notes/popupPlace.js";
 import { useNotesPage, type NotesPageSide } from "./notes/useNotesPage.js";
+import { canFind, PageFind, type FindSdk } from "./PageFind.js";
 import { SizeBar } from "./SizeBar.js";
 import { SizeFrame } from "./SizeFrame.js";
 import { commandOf, pressed, type PressedKey } from "./keys.js";
@@ -594,6 +595,16 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     [commitTabs],
   );
 
+  // Find in the website: over one tab at a time.
+  const [find, setFind] = useState<{ tabId: string; focusKey: number; step: { by: 1 | -1; turn: number } } | null>(null);
+  const [findText, setFindText] = useState("");
+  const findRef = useRef(find);
+  findRef.current = find;
+  const closeFind = useCallback(() => {
+    const open = findRef.current;
+    setFind(null);
+    if (open) handlesRef.current.get(open.tabId)?.focus();
+  }, []);
   const zoomBy = useRef<(step: 1 | -1 | 0) => void>(() => {});
   const loadingRef = useRef(false);
   const handleKey = useCallback(
@@ -610,8 +621,20 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           if (viewId) void sdk?.reload({ viewId, fresh: true } as { viewId: string }).catch(() => {});
           break;
         }
+        case "find": {
+          if (!canFind(sdk) || !viewIdsRef.current[current.activeId]) return false;
+          // The keyboard may be in the site: bring it back to this page first.
+          handle?.blur();
+          setFind((open) => ({ tabId: current.activeId, focusKey: (open?.focusKey ?? 0) + 1, step: open?.step ?? { by: 1, turn: 0 } }));
+          break;
+        }
+        case "find-step":
+          if (findRef.current?.tabId !== current.activeId) return false;
+          setFind((open) => open && { ...open, step: { by: command.by, turn: open.step.turn + 1 } });
+          break;
         // Only of a website: a page that loads nothing keeps what it fetches.
         case "stop-loading":
+          if (findRef.current?.tabId === current.activeId) { closeFind(); break; }
           if (!loadingRef.current) return false;
           handle?.stop();
           break;
@@ -648,7 +671,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       }
       return true;
     },
-    [commitTabs, openAddressBox, sdk, selectTabId],
+    [closeFind, commitTabs, openAddressBox, sdk, selectTabId],
   );
 
   const notesRef = useRef<NotesPageSide | null>(null);
@@ -1306,6 +1329,10 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           onBack={() => setLent(null)}
           onClose={() => void setChoice({ ...choice, open: false })}
         />
+      )}
+      {find && find.tabId === activeId && activeViewId && (
+        <PageFind key={activeViewId} sdk={sdk as unknown as FindSdk} viewId={activeViewId} text={findText} onText={setFindText} focusKey={find.focusKey} step={find.step}
+          page={`${activeAddress} ${activeInfo.loads ?? 0}`} onClose={closeFind} />
       )}
       <div ref={setPageElement} className="comp-browser-applet__page relative min-h-0 flex-1">
         {laid && activeAddress !== null && room && size.width !== null && (
