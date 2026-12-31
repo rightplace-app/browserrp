@@ -22,7 +22,7 @@ interface Marks {
   card?(args: { viewId: string; id: string; card: Card | null }): Promise<void>;
   /** Pictures the part a mark stands at, right after a press in its card. An older RightPlace lacks it. */
   picture?(args: { viewId: string; id: string }): Promise<TakenPicture>;
-  /** Where a mark is on the part of the website that is seen, each from 0 to 1. One that has it takes a picture after a click in this page too. */
+  /** Where a mark is on the part of the website that is seen, each from 0 to 1. One that has it takes a picture after a press on the mark too. */
   place?(args: { viewId: string; id: string }): Promise<{ x: number; y: number } | null>;
   pick(args: { viewId: string }): Promise<NoteAnchor | null>;
   cancelPick(args: { viewId: string }): Promise<void>;
@@ -116,11 +116,15 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   const [asking, setAsking] = useState<{ id: string; what: "note" | "reply" } | null>(null);
   /** The screenshot that goes with the text being written, and the note it is for. */
   const [taken, setTaken] = useState<{ of: string; picture: TakenPicture } | null>(null);
+  /** Outside the website a screenshot is taken by a press on the number: RightPlace takes none after a click in the app. */
+  const [aims, setAims] = useState<string | null>(null);
   const [enlarged, setEnlarged] = useState<NotePicture | null>(null);
   /** The size the card was dragged to here, until it is read back. */
   const [sized, setSized] = useState<CardSize | null>(null);
   /** What is written on the website and not sent. */
   const written = useRef<{ of: string; text: string; mentions: Mention[] } | null>(null);
+  const aiming = useRef(false);
+  aiming.current = aims !== null;
   const kept = useRef(taken);
   kept.current = taken;
   const typing = useRef(false);
@@ -271,6 +275,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   useEffect(() => {
     setAnswer({ n: 0, alert: null });
     setAsking(null);
+    setAims(null);
     // A picture whose text was never sent goes with it.
     return () => {
       written.current = null; if (kept.current?.of === about) dropped.current();
@@ -297,6 +302,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
     if (canWrite) void notes.calls.sizeNoteCard(size).then(notes.reload).then(() => setSized((last) => (last === size ? null : last)), () => {});
   };
   const take = () => {
+    setAims(null);
     if (!about || !viewId) return;
     void marksOf(sdk)?.picture?.({ viewId, id: about }).then((picture) => {
       // The person went on meanwhile.
@@ -309,6 +315,8 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   };
   const beside = enabled && outside && about !== null ? roomBeside((sized ?? notes.list?.card)?.width ?? POPUP_WIDTH) : 0;
   useEffect(() => { now.current.makeRoom(beside); }, [beside]);
+  const pressed = useRef<(id: string) => boolean>(() => false);
+  pressed.current = (id) => { if (aims === null || id !== aims) return false; take(); return true; };
   const act = useRef<(did: CardAct) => void>(() => {});
   act.current = (did) => {
     const saved = async (n: number, work: () => Promise<unknown>) => {
@@ -430,6 +438,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
     heard: (id, event) => {
       if (!now.current.enabled || id !== now.current.viewId) return;
       const said = event as MarkEvent | { type: "focus" };
+      if (said.type === "mark" && pressed.current(said.id)) return;
       if (said.type === "mark") {
         if (said.id === DRAFT || typing.current) return;
         setRefused(null);
@@ -441,7 +450,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
       } else if (said.type === "marks") {
         setMissing(new Set(said.missing));
         say.current({ kind: "missing", from: from.current, ids: said.missing });
-      } else if (said.type === "focus" && !typing.current && cardShown.current === null) {
+      } else if (said.type === "focus" && !typing.current && !aiming.current && cardShown.current === null) {
         // A press on the website closes the small window, unless something is written in it. A card closes itself.
         close();
       }
@@ -454,7 +463,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
         <NotePopup key={about} ctx={ctx} note={opened} draft={draft} size={size} height={shown.height} room={shown.room} view={shown.view}
           people={named} me={reader} faces={pictures} canWrite={canWrite} missing={missing.has(about!)} calls={notes.calls} after={notes.reload}
           own={sized ?? notes.list?.card ?? null} onSize={resize} onSizing={setSized} pin={outside ? pinAt : null} first={written.current?.of === about ? written.current : null}
-          picture={marksOf(sdk)?.place && pinned(about) && !missing.has(about!) ? { taken: withIt, problem: answer.alert, take, drop: () => drop(), sent: () => drop(true), enlarge: () => { if (withIt) setEnlarged({ id: withIt.file, ...withIt }); } } : null}
+          picture={marksOf(sdk)?.place && pinned(about) && !missing.has(about!) ? { taken: withIt, problem: answer.alert, aims: aims === about, take: () => setAims((last) => (last === about ? null : about)), drop: () => drop(), sent: () => drop(true), enlarge: () => { if (withIt) setEnlarged({ id: withIt.file, ...withIt }); } } : null}
           onAdded={added} onTyping={(on) => { typing.current = on; }} onClose={close} />
       )}
       {enlarged && <PictureWindow ctx={ctx} calls={notes.calls} picture={enlarged} onClose={() => setEnlarged(null)} />}

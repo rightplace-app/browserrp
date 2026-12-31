@@ -20,7 +20,7 @@ const MOST_HEIGHT = 440;
 const LEAST = { width: 240, height: 160 };
 
 /** The screenshot that goes with the text being written. */
-export interface PopupPicture { taken: TakenPicture | null; problem: string | null; take(): void; drop(): void; enlarge(): void; /** It went with a note: nothing is left to drop. */ sent(): void }
+export interface PopupPicture { taken: TakenPicture | null; problem: string | null; /** The next press on the number takes it. */ aims: boolean; take(): void; drop(): void; enlarge(): void; /** It went with a note: nothing is left to drop. */ sent(): void }
 
 export interface Draft { anchor: NoteAnchor; url: string; title: string }
 
@@ -127,7 +127,7 @@ function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, 
   });
   const beside = picture && (picture.taken
     ? <Button variant="outline" size="sm" onClick={picture.drop}><Trash2 size={15} aria-hidden />Remove screenshot</Button>
-    : <Button variant="outline" size="sm" onClick={picture.take}><Camera size={15} aria-hidden />Take screenshot</Button>);
+    : <Button variant="outline" size="sm" onClick={picture.take}><Camera size={15} aria-hidden />{picture.aims ? "Cancel screenshot" : "Take screenshot"}</Button>);
   const withPicture = picture?.taken ? { picture: givenOf(picture.taken) } : {};
   const shot = picture?.taken && <PictureTile picture={{ id: picture.taken.file, ...picture.taken }} onOpen={picture.enlarge} />;
   const isResolved = note?.resolvedAt != null;
@@ -153,6 +153,7 @@ function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, 
       </header>
       <div ref={body} className="comp-page-notes__body">
         {(problem ?? picture?.problem) && <div role="alert" className="comp-page-notes__problem">{problem ?? picture?.problem}</div>}
+        {picture?.aims && <p role="status" className="comp-page-notes__problem">{draft ? "Click the + on the website to take the screenshot." : `Click number ${note?.number ?? ""} on the website to take the screenshot.`}</p>}
         {draft ? (
           <>
             <p className="comp-page-notes__quote">{aboutOf(draft.anchor) || "The part you chose"}</p>
