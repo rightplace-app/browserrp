@@ -10,9 +10,9 @@ import { lookOf, noteCard, withoutPictures, withoutSize, type Card, type CardAct
 import { DeleteQuestion } from "./DeleteQuestion.js";
 import { NOTES_TOPIC, picture, readFromWidget, type FromPage, type Pin } from "./link.js";
 import { PictureWindow } from "./NotePicture.js";
-import { NotePopup, type Draft } from "./NotePopup.js";
+import { NotePopup, POPUP_WIDTH, type Draft } from "./NotePopup.js";
 import { stored, type Mention } from "./noteText.js";
-import { standsOutside, type Box } from "./popupPlace.js";
+import { roomBeside, standsOutside, type Box } from "./popupPlace.js";
 import { useNotes } from "./useNotes.js";
 import { usePinsShown } from "./usePinsShown.js";
 
@@ -71,6 +71,8 @@ export interface NotesPage {
   go(url: string): void;
   /** Shows the website as it was when this note was left. */
   showAs(size: { width: number; height: number | null; zoom: number | null }, note: number): void;
+  /** A note stands beside the website: it moves aside for so many pixels. 0: none. */
+  makeRoom(beside: number): void;
   /** Takes the keyboard from the website. */
   takeKeyboard(): void;
 }
@@ -305,6 +307,8 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
       setAnswer((last) => ({ ...last, alert: null }));
     }, (error) => setAnswer((last) => ({ ...last, alert: notTaken(error) })));
   };
+  const beside = enabled && outside && about !== null ? roomBeside((sized ?? notes.list?.card)?.width ?? POPUP_WIDTH) : 0;
+  useEffect(() => { now.current.makeRoom(beside); }, [beside]);
   const act = useRef<(did: CardAct) => void>(() => {});
   act.current = (did) => {
     const saved = async (n: number, work: () => Promise<unknown>) => {
@@ -407,7 +411,9 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   const bring = useRef<(id: string, url: string, popup: boolean) => void>(() => {});
   bring.current = (id, page, popup) => {
     setWanted({ id, popup });
-    if (!list?.some((one) => one.id === id)) shown.go(page);
+    // Its page may be here with its notes not read yet.
+    const plain = (address: string | null) => address?.replace(/#.*$/, "").replace(/\/$/, "");
+    if (!list?.some((one) => one.id === id) && plain(url) !== plain(page)) shown.go(page);
   };
 
   const carry = useRef(() => notes.calls.carryPictures({}));
@@ -447,7 +453,7 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
       {enabled && !onPage && shown.room && shown.view && (draft || opened) && (
         <NotePopup key={about} ctx={ctx} note={opened} draft={draft} size={size} height={shown.height} room={shown.room} view={shown.view}
           people={named} me={reader} faces={pictures} canWrite={canWrite} missing={missing.has(about!)} calls={notes.calls} after={notes.reload}
-          own={sized ?? notes.list?.card ?? null} onSize={resize} pin={outside ? pinAt : null} first={written.current?.of === about ? written.current : null}
+          own={sized ?? notes.list?.card ?? null} onSize={resize} onSizing={setSized} pin={outside ? pinAt : null} first={written.current?.of === about ? written.current : null}
           picture={marksOf(sdk)?.place && pinned(about) && !missing.has(about!) ? { taken: withIt, problem: answer.alert, take, drop: () => drop(), sent: () => drop(true), enlarge: () => { if (withIt) setEnlarged({ id: withIt.file, ...withIt }); } } : null}
           onAdded={added} onTyping={(on) => { typing.current = on; }} onClose={close} />
       )}

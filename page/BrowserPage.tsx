@@ -53,6 +53,7 @@ import {
 import { historyOf, agentSdk, HOLD_MS } from "./agentViews.js";
 import { notesOf, tellMentions } from "./notes/api.js";
 import { useToolNotice } from "./notes/useToolNotice.js";
+import { movedAside } from "./notes/popupPlace.js";
 import { useNotesPage, type NotesPageSide } from "./notes/useNotesPage.js";
 import { SizeBar } from "./SizeBar.js";
 import { SizeFrame } from "./SizeFrame.js";
@@ -917,10 +918,13 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     window.addEventListener("resize", measure);
     return () => { observer.disconnect(); window.removeEventListener("resize", measure); };
   }, [pageElement]);
-  const laid = useMemo(
+  /** What a note beside the website needs: the website moves aside for it. */
+  const [aside, setAside] = useState(0);
+  const centred = useMemo(
     () => (room && (size.width !== null || (size.zoom !== null && size.zoom !== 100)) ? layOut(size, room, canZoom) : null),
     [room?.width, room?.height, size.width, size.height, size.zoom, canZoom],
   );
+  const laid = useMemo(() => (centred && room && size.width !== null ? { ...centred, x: movedAside(centred.x, centred.width, room.width, aside) } : centred), [centred, room?.width, size.width, aside]);
   const sizeBar = activeAddress !== null && (choice.open || lent !== null);
   const most = room ? mostZoom(size, room) : 500;
   /** The bar was opened by a zoom key, to show how large the website is now: at its own size again it goes. */
@@ -940,6 +944,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     size, height: size.width !== null && laid ? laid.site.height : null, room, zoom: laid?.zoom ?? 1,
     view: room && laid ? { x: room.x + laid.x, y: room.y + laid.y, width: laid.width, height: laid.height } : room,
     showAs: (as, note) => setLent({ size: as, note }),
+    makeRoom: setAside,
     takeKeyboard: () => activeHandle()?.blur(),
   });
   notesRef.current = notesSide;

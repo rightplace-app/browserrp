@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { popupPlace, standsOutside } from "../page/notes/popupPlace.js";
+import { movedAside, popupPlace, roomBeside, standsOutside } from "../page/notes/popupPlace.js";
 import { deviceOf, DEVICES } from "../page/devices.js";
 import { commandOf, pressed } from "../page/keys.js";
 import { dragged, FULL, layOut, mostZoom, near, nextZoom, NO_CHOICE, noteView, readChoice, sizeLabel, type PageSize } from "../page/size.js";
@@ -82,6 +82,9 @@ it("a note stands on the website, and outside where that is too narrow for it", 
   const site = { x: 380, y: 40, width: 240, height: 600 };
   expect(popupPlace(page, site, { width: 340, height: 200 }, 0.5)).toEqual({ x: 638, y: 300, width: 340, side: "right" });
   expect(popupPlace(page, site, { width: 340, height: 500 }, 0.9).y).toBe(132);
+  // The website moves aside only as far as the note needs, and not where that would not help.
+  expect([movedAside(228, 240, 696, roomBeside(340)), movedAside(228, 240, 696, 0), movedAside(100, 240, 440, roomBeside(340)), movedAside(228, 240, 696, roomBeside(900))]).toEqual([90, 228, 100, 18]);
+  expect(popupPlace({ ...page, width: 696 }, { ...site, x: 90 }, { width: 340 })).toMatchObject({ x: 348, width: 340, side: "right" });
   expect(popupPlace(page, { ...site, x: 600 }, { width: 340 })).toMatchObject({ x: 242, side: "left" });
   // As wide as there is room, whatever it was dragged to; and over the website where there is none beside it.
   expect(popupPlace(page, site, { width: 800 }).width).toBe(354);

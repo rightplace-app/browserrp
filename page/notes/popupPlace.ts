@@ -13,6 +13,15 @@ const NARROW = 380;
 const WIDE = 420;
 export const standsOutside = (width: number, outside: boolean): boolean => width < (outside ? WIDE : NARROW);
 
+/** How much room a note of this width needs beside the website. */
+export const roomBeside = (width: number): number => width + BESIDE + EDGE;
+
+/** How far from the left a website of `width`, else at `x`, stands so that `beside` is free at its right. Where that is not enough for a note it stays. */
+export function movedAside(x: number, width: number, room: number, beside: number): number {
+  if (beside === 0 || room - width - BESIDE < roomBeside(LEAST)) return x;
+  return Math.min(x, Math.max(BESIDE, room - width - beside));
+}
+
 /**
  * Where a note's small window stands, and how wide it is: beside the website `view`, on the side with more room, else over its
  * upper right corner. `pin` is how far down the website its number is, from 0 to 1.

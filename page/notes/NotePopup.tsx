@@ -15,7 +15,7 @@ import { Tool } from "./Tool.js";
 import { popupPlace, type Box } from "./popupPlace.js";
 import { NoteThread } from "./Thread.js";
 
-const WIDTH = 340;
+export const POPUP_WIDTH = 340;
 const MOST_HEIGHT = 440;
 const LEAST = { width: 240, height: 160 };
 
@@ -45,6 +45,8 @@ export interface NotePopupProps {
   /** How large somebody made it, for everybody, and how that is changed. */
   own: CardSize | null;
   onSize(size: CardSize): void;
+  /** While it is dragged; null: it was broken off. */
+  onSizing(size: CardSize | null): void;
   /** How far down the website its number is, from 0 to 1. */
   pin: number | null;
   /** What was already written on the website. */
@@ -61,14 +63,13 @@ export function NotePopup(props: NotePopupProps): ReactElement {
   return createPortal(<ConfirmProvider><Popup {...props} /></ConfirmProvider>, document.body);
 }
 
-function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, canWrite, missing, calls, after, own, onSize, pin, first, picture, onAdded, onTyping, onClose }: NotePopupProps): ReactElement {
+function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, canWrite, missing, calls, after, own, onSize, onSizing, pin, first, picture, onAdded, onTyping, onClose }: NotePopupProps): ReactElement {
   const confirm = useConfirm();
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [dragged, setDragged] = useState<CardSize | null>(null);
-  const from = useRef<{ x: number; y: number; width: number; height: number; last: CardSize } | null>(null);
-  const chosen = dragged ?? own;
+  const from = useRef<{ x: number; y: number; width: number; height: number; last: CardSize; moved: boolean } | null>(null);
+  const chosen = own;
   const highest = Math.max(120, Math.min(chosen?.height ?? MOST_HEIGHT, room.height - 16));
   const [high, setHigh] = useState(0);
   useLayoutEffect(() => {
@@ -101,28 +102,28 @@ function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, 
     if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) { event.preventDefault(); onClose(); }
   };
 
-  const at = popupPlace(room, view, { width: chosen?.width ?? WIDTH, height: high }, pin);
-  // Away from the website, and down.
-  const outward = at.side === "right" ? 1 : -1;
-  const drag = (wide: boolean, tall: boolean) => ({
+  const at = popupPlace(room, view, { width: chosen?.width ?? POPUP_WIDTH, height: high }, pin);
+  // By its left edge (-1) or its right one (1), and down.
+  const drag = (wide: -1 | 0 | 1, tall: boolean) => ({
     onPointerDown: (event: PointerEvent) => {
       if (event.button !== 0 || !box.current) return;
       event.preventDefault();
       event.currentTarget.setPointerCapture?.(event.pointerId);
-      from.current = { x: event.clientX, y: event.clientY, width: box.current.offsetWidth, height: box.current.offsetHeight, last: { width: own?.width ?? null, height: own?.height ?? null } };
+      from.current = { x: event.clientX, y: event.clientY, width: box.current.offsetWidth, height: box.current.offsetHeight, last: { width: own?.width ?? null, height: own?.height ?? null }, moved: false };
     },
     onPointerMove: (event: PointerEvent) => {
       const start = from.current;
       if (!start) return;
       const within = (value: number, least: number, most: number) => Math.round(Math.max(least, Math.min(value, Math.max(least, most))));
       start.last = {
-        width: wide ? within(start.width + (event.clientX - start.x) * outward, LEAST.width, Math.min(900, room.width - 16)) : start.last.width,
+        width: wide ? within(start.width + (event.clientX - start.x) * wide, LEAST.width, Math.min(900, room.width - 16)) : start.last.width,
         height: tall ? within(start.height + event.clientY - start.y, LEAST.height, room.height - 16) : start.last.height,
       };
-      setDragged(start.last);
+      start.moved = true;
+      onSizing(start.last);
     },
-    onPointerUp: () => { const last = from.current?.last; from.current = null; if (last && dragged) onSize(last); setDragged(null); },
-    onPointerCancel: () => { from.current = null; setDragged(null); },
+    onPointerUp: () => { const start = from.current; from.current = null; if (start?.moved) onSize(start.last); },
+    onPointerCancel: () => { from.current = null; onSizing(null); },
   });
   const beside = picture && (picture.taken
     ? <Button variant="outline" size="sm" onClick={picture.drop}><Trash2 size={15} aria-hidden />Remove screenshot</Button>
@@ -134,9 +135,9 @@ function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, 
     <div ref={box} role="dialog" aria-label={draft ? "New note" : `Note ${note?.number ?? ""}`} tabIndex={-1} className="comp-note-popup" onKeyDown={onKeyDown}
       data-rp-id={note?.id} data-rp-type={note ? "browser.note" : undefined} data-rp-label={note ? `Note ${note.number}` : undefined}
       style={{ left: at.x, top: at.y, width: at.width, maxHeight: highest, height: chosen?.height ? highest : undefined }}>
-      <div className={`comp-note-popup__grip comp-note-popup__grip--wide comp-note-popup__grip--${outward > 0 ? "right" : "left"}`} role="separator" aria-label="Drag to change the width" {...drag(true, false)} />
-      <div className="comp-note-popup__grip comp-note-popup__grip--tall" role="separator" aria-label="Drag to change the height" {...drag(false, true)} />
-      <div className={`comp-note-popup__grip comp-note-popup__grip--both comp-note-popup__grip--${outward > 0 ? "right" : "left"}`} role="separator" aria-label="Drag to change the width and height" {...drag(true, true)} />
+      {([-1, 1] as const).map((side) => <div key={side} className={`comp-note-popup__grip comp-note-popup__grip--wide comp-note-popup__grip--${side > 0 ? "right" : "left"}`} role="separator" aria-label="Drag to change the width" {...drag(side, false)} />)}
+      <div className="comp-note-popup__grip comp-note-popup__grip--tall" role="separator" aria-label="Drag to change the height" {...drag(0, true)} />
+      {([-1, 1] as const).map((side) => <div key={side} className={`comp-note-popup__grip comp-note-popup__grip--both comp-note-popup__grip--${side > 0 ? "right" : "left"}`} role="separator" aria-label="Drag to change the width and height" {...drag(side, true)} />)}
       <header className="comp-page-notes__bar">
         <span className="comp-page-notes__title">{draft ? "New note" : `Note ${note?.number ?? ""}`}</span>
         <span className="comp-page-notes__tools">
