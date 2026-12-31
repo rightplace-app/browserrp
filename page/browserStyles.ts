@@ -168,6 +168,16 @@ const CSS = `
 /* The small window beside a pin. */
 .comp-note-popup { position: fixed; z-index: 40; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; outline: none; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 12px 32px oklch(0 0 0 / 28%); }
 .comp-note-popup > .comp-page-notes__body { flex: 0 1 auto; }
+.comp-note-popup__grip { position: absolute; z-index: 1; touch-action: none; }
+.comp-note-popup__grip--wide { top: 12px; bottom: 12px; width: 5px; cursor: ew-resize; }
+.comp-note-popup__grip--tall { left: 12px; right: 12px; bottom: 0; height: 7px; cursor: ns-resize; }
+.comp-note-popup__grip--tall::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 32px; height: 3px; margin-left: -16px; border-radius: 3px; background: color-mix(in srgb, var(--foreground) 30%, transparent); }
+.comp-note-popup__grip--tall:hover::after { background: color-mix(in srgb, var(--foreground) 65%, transparent); }
+.comp-note-popup__grip--both { bottom: 0; width: 14px; height: 14px; }
+.comp-note-popup__grip--right { right: 0; }
+.comp-note-popup__grip--left { left: 0; }
+.comp-note-popup__grip--both.comp-note-popup__grip--right { cursor: nwse-resize; }
+.comp-note-popup__grip--both.comp-note-popup__grip--left { cursor: nesw-resize; }
 .comp-page-notes__heading { padding: 10px 8px 2px; color: var(--muted-foreground); font-weight: 600; }
 /* Page Notes, the widget in the right panel (180 to 450 px). */
 .comp-page-notes { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--background); color: var(--foreground); }
@@ -221,7 +231,8 @@ const CSS = `
 .comp-page-notes__lines { display: flex; flex-direction: column; gap: 12px; padding: 8px; }
 .comp-page-notes__lines > i { height: 14px; border-radius: 4px; background: color-mix(in srgb, var(--foreground) 10%, transparent); }
 .comp-note-field { position: relative; display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
-.comp-note-field__actions { display: flex; justify-content: flex-end; gap: 6px; }
+.comp-note-field__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.comp-note-field__beside { margin-right: auto; }
 .comp-note-field__people { max-height: 180px; padding: 4px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--popover); color: var(--popover-foreground); }
 .comp-note-field__person { padding: 5px 8px; border-radius: 6px; cursor: default; }
 .comp-note-field__person--marked { background: color-mix(in srgb, var(--foreground) 10%, transparent); }

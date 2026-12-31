@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { Button, Textarea } from "@rightplace/ui";
 import type { NotePerson } from "./link.js";
 import { asked, choices, stored, tokenFor, type Mention } from "./noteText.js";
@@ -10,6 +10,10 @@ interface Props {
   placeholder: string;
   action: string;
   autoFocus?: boolean;
+  /** What was already written, in another place. */
+  first?: { text: string; mentions: Mention[] } | null;
+  /** Beside the buttons. */
+  beside?: ReactNode;
   onCancel?(): void;
   /** There is text in the field that was not sent, or not any more. */
   onTyping?(typing: boolean): void;
@@ -18,9 +22,9 @@ interface Props {
 }
 
 /** A text field that knows people: "@" offers them. */
-export function NoteField({ people, placeholder, action, autoFocus, onCancel, onTyping, onSend }: Props): ReactElement {
-  const [text, setText] = useState("");
-  const [mentions, setMentions] = useState<Mention[]>([]);
+export function NoteField({ people, placeholder, action, autoFocus, first, beside, onCancel, onTyping, onSend }: Props): ReactElement {
+  const [text, setText] = useState(first?.text ?? "");
+  const [mentions, setMentions] = useState<Mention[]>(first?.mentions ?? []);
   const [asking, setAsking] = useState<{ query: string; from: number } | null>(null);
   const [marked, setMarked] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -103,6 +107,7 @@ export function NoteField({ people, placeholder, action, autoFocus, onCancel, on
         onChange={(event) => { setText(event.target.value); look(); }} onKeyUp={look} onClick={look} onBlur={() => setAsking(null)} onKeyDown={onKeyDown} />
       {error && <div role="alert" className="comp-note-field__error">{error}</div>}
       <div className="comp-note-field__actions">
+        {beside && <span className="comp-note-field__beside">{beside}</span>}
         {onCancel && <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>}
         <Button size="sm" disabled={busy || text.trim() === ""} onClick={() => void send()}>{action}</Button>
       </div>

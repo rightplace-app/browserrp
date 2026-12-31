@@ -48,5 +48,7 @@ it("keeps the hint out of the row of buttons, and gives the size everybody has",
   expect(card.field).not.toHaveProperty("hint");
   expect(card.size).toEqual({ width: 420, height: null });
   expect(noteCard({ ...base, note }).size).toEqual({ width: null, height: null });
-  expect(withoutSize(card)).not.toHaveProperty("size");
+  expect(card.drafts).toBe(true);
+  expect(Object.keys(withoutSize(card))).not.toEqual(expect.arrayContaining(["size"]));
+  expect(withoutSize(card)).not.toHaveProperty("drafts");
 });

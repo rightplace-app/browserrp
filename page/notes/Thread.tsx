@@ -9,7 +9,7 @@ import { aboutOf, type NoteAuthor, type NoteCalls, type NotePicture, type PageNo
 import type { NotePerson } from "./link.js";
 import { NoteField } from "./NoteField.js";
 import { PictureTile, PictureWindow } from "./NotePicture.js";
-import { pieces } from "./noteText.js";
+import { pieces, type Mention } from "./noteText.js";
 import { Tool } from "./Tool.js";
 
 /** How a name is shown: the reader is "You". */
@@ -35,9 +35,14 @@ interface ThreadProps {
   after(): Promise<unknown>;
   remove(id: string, what: "note" | "reply"): void;
   onTyping?(typing: boolean): void;
+  /** What was already written for an answer, and what stands beside its buttons. */
+  first?: { text: string; mentions: Mention[] } | null;
+  beside?: ReactNode;
+  autoFocus?: boolean;
+  onReply?(body: string): Promise<unknown>;
 }
 
-export function NoteThread({ ctx, note, people, me, faces, canWrite, missing, calls, after, remove, onTyping }: ThreadProps): ReactElement {
+export function NoteThread({ ctx, note, people, me, faces, canWrite, missing, calls, after, remove, onTyping, first, beside, autoFocus, onReply }: ThreadProps): ReactElement {
   const [enlarged, setEnlarged] = useState<NotePicture | null>(null);
   const tile = (picture: NotePicture | null | undefined) => picture && <PictureTile picture={picture} onOpen={() => setEnlarged(picture)} />;
   const face = (who: NoteAuthor) => <Face ctx={ctx} who={who} mine={me !== null && who.accountId === me} faces={faces} size={26} />;
@@ -53,8 +58,8 @@ export function NoteThread({ ctx, note, people, me, faces, canWrite, missing, ca
           onDelete={canWrite ? () => remove(reply.id, "reply") : undefined} />
       ))}
       {canWrite && (
-        <NoteField key={note.id} people={people} placeholder="Reply" action="Reply" onTyping={onTyping}
-          onSend={async (body) => { await calls.replyToNote({ noteId: note.id, body }); await after(); }} />
+        <NoteField key={note.id} people={people} placeholder="Reply" action="Reply" onTyping={onTyping} first={first} beside={beside} autoFocus={autoFocus}
+          onSend={async (body) => { await (onReply ? onReply(body) : calls.replyToNote({ noteId: note.id, body })); await after(); }} />
       )}
       {enlarged && <PictureWindow ctx={ctx} calls={calls} picture={enlarged} onClose={() => setEnlarged(null)} />}
     </>

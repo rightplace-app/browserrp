@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { popupPlace } from "../page/notes/popupPlace.js";
+import { popupPlace, standsOutside } from "../page/notes/popupPlace.js";
 import { deviceOf, DEVICES } from "../page/devices.js";
 import { commandOf, pressed } from "../page/keys.js";
 import { dragged, FULL, layOut, mostZoom, near, nextZoom, NO_CHOICE, noteView, readChoice, sizeLabel, type PageSize } from "../page/size.js";
@@ -70,8 +70,22 @@ describe("how a website is shown", () => {
 
 it("a note without a number on the page is shown in the corner of the website", () => {
   const page = { x: 0, y: 40, width: 900, height: 600 };
-  expect(popupPlace(page, { ...page, x: 255, width: 390 }, { width: 300 })).toEqual({ x: 337, y: 48 });
-  expect(popupPlace({ ...page, width: 310 }, { ...page, width: 310 }, { width: 300 }).x).toBe(8);
+  expect(popupPlace(page, page, { width: 300 })).toEqual({ x: 592, y: 48, width: 300, side: null });
+  expect(popupPlace({ ...page, width: 310 }, { ...page, width: 310 }, { width: 300 })).toMatchObject({ x: 8, width: 294 });
+});
+
+it("a note stands on the website, and outside where that is too narrow for it", () => {
+  expect([standsOutside(900, false), standsOutside(390, false), standsOutside(379, false)]).toEqual([false, false, true]);
+  // While an edge is dragged it does not jump to and fro.
+  expect([standsOutside(400, true), standsOutside(420, true)]).toEqual([true, false]);
+  const page = { x: 0, y: 40, width: 1000, height: 600 };
+  const site = { x: 380, y: 40, width: 240, height: 600 };
+  expect(popupPlace(page, site, { width: 340, height: 200 }, 0.5)).toEqual({ x: 638, y: 300, width: 340, side: "right" });
+  expect(popupPlace(page, site, { width: 340, height: 500 }, 0.9).y).toBe(132);
+  expect(popupPlace(page, { ...site, x: 600 }, { width: 340 })).toMatchObject({ x: 242, side: "left" });
+  // As wide as there is room, whatever it was dragged to; and over the website where there is none beside it.
+  expect(popupPlace(page, site, { width: 800 }).width).toBe(354);
+  expect(popupPlace({ ...page, width: 300 }, { ...site, x: 30 }, { width: 340 })).toMatchObject({ x: 8, width: 284, side: null });
 });
 
 describe("the keys of a browser", () => {

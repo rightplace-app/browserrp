@@ -1,20 +1,26 @@
-// The small window for a note that has no number on the page now: a note about the whole page, or one whose part is gone. A RightPlace
-// that cannot draw a card on the website (`card.ts`) shows every note in it.
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+// The small window for a note that has no place on the website: one on a website that is too narrow for it (`popupPlace.ts`), a note
+// about the whole page, or one whose part is gone. A RightPlace that cannot draw a card on the website (`card.ts`) shows every note in it.
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
-import { Check, RotateCcw, Trash2, X } from "lucide-react";
-import { ConfirmProvider, useConfirm } from "@rightplace/ui";
+import { Camera, Check, RotateCcw, Trash2, X } from "lucide-react";
+import { Button, ConfirmProvider, useConfirm } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { noteView, type PageSize } from "../size.js";
-import { aboutOf, type NoteAnchor, type NoteCalls, type PageNote } from "./api.js";
+import { aboutOf, givenOf, type CardSize, type NoteAnchor, type NoteCalls, type PageNote, type TakenPicture } from "./api.js";
 import type { NotePerson } from "./link.js";
 import { NoteField } from "./NoteField.js";
+import { PictureTile } from "./NotePicture.js";
+import type { Mention } from "./noteText.js";
 import { Tool } from "./Tool.js";
 import { popupPlace, type Box } from "./popupPlace.js";
 import { NoteThread } from "./Thread.js";
 
 const WIDTH = 340;
 const MOST_HEIGHT = 440;
+const LEAST = { width: 240, height: 160 };
+
+/** The screenshot that goes with the text being written. */
+export interface PopupPicture { taken: TakenPicture | null; problem: string | null; take(): void; drop(): void; enlarge(): void; /** It went with a note: nothing is left to drop. */ sent(): void }
 
 export interface Draft { anchor: NoteAnchor; url: string; title: string }
 
@@ -36,6 +42,15 @@ export interface NotePopupProps {
   missing: boolean;
   calls: NoteCalls;
   after(): Promise<unknown>;
+  /** How large somebody made it, for everybody, and how that is changed. */
+  own: CardSize | null;
+  onSize(size: CardSize): void;
+  /** How far down the website its number is, from 0 to 1. */
+  pin: number | null;
+  /** What was already written on the website. */
+  first: { text: string; mentions: Mention[] } | null;
+  /** Null: RightPlace takes a screenshot only from the website. */
+  picture: PopupPicture | null;
   onAdded(id: string): void;
   onTyping(typing: boolean): void;
   onClose(): void;
@@ -46,12 +61,25 @@ export function NotePopup(props: NotePopupProps): ReactElement {
   return createPortal(<ConfirmProvider><Popup {...props} /></ConfirmProvider>, document.body);
 }
 
-function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, canWrite, missing, calls, after, onAdded, onTyping, onClose }: NotePopupProps): ReactElement {
+function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, canWrite, missing, calls, after, own, onSize, pin, first, picture, onAdded, onTyping, onClose }: NotePopupProps): ReactElement {
   const confirm = useConfirm();
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const width = Math.max(0, Math.min(WIDTH, room.width - 16));
+  const [dragged, setDragged] = useState<CardSize | null>(null);
+  const from = useRef<{ x: number; y: number; width: number; height: number; last: CardSize } | null>(null);
+  const chosen = dragged ?? own;
+  const highest = Math.max(120, Math.min(chosen?.height ?? MOST_HEIGHT, room.height - 16));
+  const [high, setHigh] = useState(0);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const measure = () => setHigh(element.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const subject = draft ? "draft" : note?.id;
 
   // Escape reaches it, also when nothing in it was pressed yet. A new note's field takes the keyboard itself.
@@ -73,12 +101,42 @@ function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, 
     if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) { event.preventDefault(); onClose(); }
   };
 
-  const at = popupPlace(room, view, { width });
+  const at = popupPlace(room, view, { width: chosen?.width ?? WIDTH, height: high }, pin);
+  // Away from the website, and down.
+  const outward = at.side === "right" ? 1 : -1;
+  const drag = (wide: boolean, tall: boolean) => ({
+    onPointerDown: (event: PointerEvent) => {
+      if (event.button !== 0 || !box.current) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      from.current = { x: event.clientX, y: event.clientY, width: box.current.offsetWidth, height: box.current.offsetHeight, last: { width: own?.width ?? null, height: own?.height ?? null } };
+    },
+    onPointerMove: (event: PointerEvent) => {
+      const start = from.current;
+      if (!start) return;
+      const within = (value: number, least: number, most: number) => Math.round(Math.max(least, Math.min(value, Math.max(least, most))));
+      start.last = {
+        width: wide ? within(start.width + (event.clientX - start.x) * outward, LEAST.width, Math.min(900, room.width - 16)) : start.last.width,
+        height: tall ? within(start.height + event.clientY - start.y, LEAST.height, room.height - 16) : start.last.height,
+      };
+      setDragged(start.last);
+    },
+    onPointerUp: () => { const last = from.current?.last; from.current = null; if (last && dragged) onSize(last); setDragged(null); },
+    onPointerCancel: () => { from.current = null; setDragged(null); },
+  });
+  const beside = picture && (picture.taken
+    ? <Button variant="outline" size="sm" onClick={picture.drop}><Trash2 size={15} aria-hidden />Remove screenshot</Button>
+    : <Button variant="outline" size="sm" onClick={picture.take}><Camera size={15} aria-hidden />Take screenshot</Button>);
+  const withPicture = picture?.taken ? { picture: givenOf(picture.taken) } : {};
+  const shot = picture?.taken && <PictureTile picture={{ id: picture.taken.file, ...picture.taken }} onOpen={picture.enlarge} />;
   const isResolved = note?.resolvedAt != null;
   return (
     <div ref={box} role="dialog" aria-label={draft ? "New note" : `Note ${note?.number ?? ""}`} tabIndex={-1} className="comp-note-popup" onKeyDown={onKeyDown}
       data-rp-id={note?.id} data-rp-type={note ? "browser.note" : undefined} data-rp-label={note ? `Note ${note.number}` : undefined}
-      style={{ left: at.x, top: at.y, width, maxHeight: Math.max(120, Math.min(MOST_HEIGHT, room.height - 16)) }}>
+      style={{ left: at.x, top: at.y, width: at.width, maxHeight: highest, height: chosen?.height ? highest : undefined }}>
+      <div className={`comp-note-popup__grip comp-note-popup__grip--wide comp-note-popup__grip--${outward > 0 ? "right" : "left"}`} role="separator" aria-label="Drag to change the width" {...drag(true, false)} />
+      <div className="comp-note-popup__grip comp-note-popup__grip--tall" role="separator" aria-label="Drag to change the height" {...drag(false, true)} />
+      <div className={`comp-note-popup__grip comp-note-popup__grip--both comp-note-popup__grip--${outward > 0 ? "right" : "left"}`} role="separator" aria-label="Drag to change the width and height" {...drag(true, true)} />
       <header className="comp-page-notes__bar">
         <span className="comp-page-notes__title">{draft ? "New note" : `Note ${note?.number ?? ""}`}</span>
         <span className="comp-page-notes__tools">
@@ -93,21 +151,26 @@ function Popup({ ctx, note, draft, size, height, room, view, people, me, faces, 
         </span>
       </header>
       <div ref={body} className="comp-page-notes__body">
-        {problem && <div role="alert" className="comp-page-notes__problem">{problem}</div>}
+        {(problem ?? picture?.problem) && <div role="alert" className="comp-page-notes__problem">{problem ?? picture?.problem}</div>}
         {draft ? (
           <>
             <p className="comp-page-notes__quote">{aboutOf(draft.anchor) || "The part you chose"}</p>
-            <NoteField people={people} placeholder="Write a note. @ names somebody." action="Add note" autoFocus onCancel={onClose} onTyping={onTyping}
+            {shot}
+            <NoteField first={first} beside={beside} people={people} placeholder="Write a note. @ names somebody." action="Add note" autoFocus onCancel={onClose} onTyping={onTyping}
               onSend={async (words) => {
-                const { id } = await calls.addNote({ page: draft.url, title: draft.title, anchor: draft.anchor, view: noteView(size, height), body: words });
+                const { id } = await calls.addNote({ page: draft.url, title: draft.title, anchor: draft.anchor, view: noteView(size, height), body: words, ...withPicture });
+                picture?.sent();
                 await after();
                 onAdded(id);
               }} />
             {people.length > 1 && <p className="comp-page-notes__small">Everybody who uses this Browser can read it.</p>}
           </>
         ) : note ? (
-          <NoteThread ctx={ctx} note={note} people={people} me={me} faces={faces} canWrite={canWrite} missing={missing} calls={calls} after={after}
+          <>
+          <NoteThread first={first} beside={beside} autoFocus={!!first?.text} onReply={async (words) => { await calls.replyToNote({ noteId: note.id, body: words, ...withPicture }); picture?.sent(); }} ctx={ctx} note={note} people={people} me={me} faces={faces} canWrite={canWrite} missing={missing} calls={calls} after={after}
             remove={(id, what) => void remove(id, what)} onTyping={onTyping} />
+          {shot}
+          </>
         ) : null}
       </div>
     </div>

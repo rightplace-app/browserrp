@@ -22,6 +22,8 @@ export interface Card {
   focus?: boolean;
   /** Given, the person can drag the card to another size. */
   size?: CardSize;
+  /** What is being written is told too, so that it is not lost when the note goes to another place. */
+  drafts?: boolean;
   look: Look;
 }
 /** What the person did in it. */
@@ -30,6 +32,7 @@ export type CardAct =
   | { action: "button"; button: string; entry?: string }
   | { action: "link"; href: string }
   | ({ action: "size" } & CardSize)
+  | { action: "text"; text: string; mentions: { token: string; id: string }[] }
   | { action: "send"; n: number; text: string; mentions: { token: string; id: string }[] };
 
 interface Look { back: string; text: string; quiet: string; line: string; accent: string }
@@ -77,7 +80,7 @@ const pictured = (picture: NotePicture | null | undefined): { images?: Image[] }
   (picture?.preview ? { images: [{ id: "picture", src: picture.preview, label: "Open the screenshot" }] } : {});
 
 /** The same card for a RightPlace that cannot change its size. */
-export const withoutSize = ({ size: _, ...card }: Card): Card => card;
+export const withoutSize = ({ size: _, drafts: __, ...card }: Card): Card => card;
 
 /** The same card for a RightPlace that knows no pictures: it refuses a card with something it does not know. */
 export const withoutPictures = ({ images: _, ...card }: Card): Card => ({
@@ -91,7 +94,7 @@ export function noteCard({ note, draft, people, me, faces, canWrite, canPicture,
   const field = (placeholder: string, action: string) => ({
     ...(canPicture ? { tools } : {}), placeholder, action, people: people.filter((one) => !one.me).map((one) => ({ id: one.accountId, name: one.name })), answered,
   });
-  const common = { ...(alert ? { alert } : {}), ...(taken ? { images: [{ id: "taken", src: taken.preview, label: "Open the screenshot" }] } : {}), size: { width: size?.width ?? null, height: size?.height ?? null }, look };
+  const common = { ...(alert ? { alert } : {}), ...(taken ? { images: [{ id: "taken", src: taken.preview, label: "Open the screenshot" }] } : {}), size: { width: size?.width ?? null, height: size?.height ?? null }, drafts: true, look };
   if (!note) {
     return {
       ...common, title: "New note", quote: aboutOf(draft?.anchor) || "The part you chose", focus: true,

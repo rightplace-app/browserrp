@@ -11,8 +11,8 @@ import { DeleteQuestion } from "./DeleteQuestion.js";
 import { NOTES_TOPIC, picture, readFromWidget, type FromPage, type Pin } from "./link.js";
 import { PictureWindow } from "./NotePicture.js";
 import { NotePopup, type Draft } from "./NotePopup.js";
-import { stored } from "./noteText.js";
-import type { Box } from "./popupPlace.js";
+import { stored, type Mention } from "./noteText.js";
+import { standsOutside, type Box } from "./popupPlace.js";
 import { useNotes } from "./useNotes.js";
 import { usePinsShown } from "./usePinsShown.js";
 
@@ -22,6 +22,8 @@ interface Marks {
   card?(args: { viewId: string; id: string; card: Card | null }): Promise<void>;
   /** Pictures the part a mark stands at, right after a press in its card. An older RightPlace lacks it. */
   picture?(args: { viewId: string; id: string }): Promise<TakenPicture>;
+  /** Where a mark is on the part of the website that is seen, each from 0 to 1. One that has it takes a picture after a click in this page too. */
+  place?(args: { viewId: string; id: string }): Promise<{ x: number; y: number } | null>;
   pick(args: { viewId: string }): Promise<NoteAnchor | null>;
   cancelPick(args: { viewId: string }): Promise<void>;
   show(args: { viewId: string; id: string }): Promise<boolean>;
@@ -115,6 +117,8 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   const [enlarged, setEnlarged] = useState<NotePicture | null>(null);
   /** The size the card was dragged to here, until it is read back. */
   const [sized, setSized] = useState<CardSize | null>(null);
+  /** What is written on the website and not sent. */
+  const written = useRef<{ of: string; text: string; mentions: Mention[] } | null>(null);
   const kept = useRef(taken);
   kept.current = taken;
   const typing = useRef(false);
@@ -195,6 +199,16 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
 
   // ── The conversation over its number ──
   const about = draft ? DRAFT : open;
+  /** The app is older than this page: its card knows no size, or no pictures either. The first form it takes is given from then on. */
+  const form = useRef(0);
+  // Inside the website, or outside where that is too narrow. What is being written is not lost: it goes along, or the note stays.
+  const stood = useRef<{ of: string | null; outside: boolean }>({ of: null, outside: false });
+  const narrow = shown.view !== null && standsOutside(shown.view.width, stood.current.outside);
+  if (stood.current.of !== about) stood.current = { of: about, outside: about !== null && narrow };
+  else if (narrow && !stood.current.outside && form.current === 0) stood.current = { of: about, outside: true };
+  else if (!narrow && stood.current.outside && !typing.current) stood.current = { of: about, outside: false };
+  const { outside } = stood.current;
+  const [pinAt, setPinAt] = useState<number | null>(null);
   const withIt = taken?.of === about ? taken.picture : null;
   const drop = (sent = false) => {
     if (!sent && kept.current) void notes.calls.discardPicture({ file: kept.current.picture.file }).catch(() => {});
@@ -206,13 +220,11 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   const reader = notes.list?.me ?? me?.accountId ?? null;
   const look = useMemo(() => lookOf(document), [about]);
   const pictures = new Map(faces.map((one) => [one.who, one.picture]));
-  const onPage = enabled && !!marksOf(sdk)?.card && pinned(about) && !missing.has(about!) && refused !== about && (draft !== null || opened !== null);
+  const onPage = enabled && !outside && !!marksOf(sdk)?.card && pinned(about) && !missing.has(about!) && refused !== about && (draft !== null || opened !== null);
   const cardKey = onPage
     ? JSON.stringify([about, noteCard({ note: opened, draft, people: named, me: reader, faces: pictures, canWrite, canPicture: !!marksOf(sdk)?.picture, taken: withIt, alert: answer.alert, answered: answer.n, size: sized ?? notes.list?.card, look })])
     : null;
   const cardShown = useRef<string | null>(null);
-  /** The app is older than this page: its card knows no size, or no pictures either. The first form it takes is given from then on. */
-  const form = useRef(0);
   useEffect(() => {
     const marks = marksOf(sdk);
     if (!marks?.card || !viewId || loading) return;
@@ -241,12 +253,26 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
       now.current.takeKeyboard();
     });
   }, [sdk, viewId, loading, cardKey]);
+  // Outside, it is this page that has the keyboard, and it stands as high as its number.
+  useEffect(() => {
+    if (!outside || about === null) return;
+    now.current.takeKeyboard();
+    let live = true;
+    setPinAt(null);
+    // A website that was just made narrower lays itself out first, and may be scrolled to the number.
+    const timer = window.setTimeout(() => {
+      if (viewId) void marksOf(sdk)?.place?.({ viewId, id: about }).then((at) => { if (live && at) setPinAt(at.y); }, () => {});
+    }, SETTLE_MS);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [outside, about, sdk, viewId]);
   // Another note, or a new one: nothing was sent from it yet.
   useEffect(() => {
     setAnswer({ n: 0, alert: null });
     setAsking(null);
     // A picture whose text was never sent goes with it.
-    return () => { if (kept.current?.of === about) dropped.current(); };
+    return () => {
+      written.current = null; if (kept.current?.of === about) dropped.current();
+    };
   }, [about]);
 
   const added = (id: string) => {
@@ -263,6 +289,21 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
     } catch {
       setAnswer((last) => ({ ...last, alert: "This was not saved. Try again." }));
     }
+  };
+  const resize = (size: CardSize) => {
+    setSized(size);
+    if (canWrite) void notes.calls.sizeNoteCard(size).then(notes.reload).then(() => setSized((last) => (last === size ? null : last)), () => {});
+  };
+  const take = () => {
+    if (!about || !viewId) return;
+    void marksOf(sdk)?.picture?.({ viewId, id: about }).then((picture) => {
+      // The person went on meanwhile.
+      if (stood.current.of !== about) { void notes.calls.discardPicture({ file: picture.file }).catch(() => {}); return; }
+      drop();
+      kept.current = { of: about, picture };
+      setTaken(kept.current);
+      setAnswer((last) => ({ ...last, alert: null }));
+    }, (error) => setAnswer((last) => ({ ...last, alert: notTaken(error) })));
   };
   const act = useRef<(did: CardAct) => void>(() => {});
   act.current = (did) => {
@@ -282,11 +323,8 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
         if (parseResourceLink(did.href)) setAnswer((last) => ({ ...last, alert: "Open this link in Page Notes, in the right panel." }));
       });
     }
-    else if (did.action === "size") {
-      const size = { width: did.width, height: did.height };
-      setSized(size);
-      if (canWrite) void notes.calls.sizeNoteCard(size).then(notes.reload).then(() => setSized((last) => (last === size ? null : last)), () => {});
-    }
+    else if (did.action === "size") resize({ width: did.width, height: did.height });
+    else if (did.action === "text") { if (about) written.current = { of: about, text: did.text, mentions: did.mentions.map((one) => ({ token: one.token, accountId: one.id })) }; }
     else if (did.action === "send") {
       const body = stored(did.text, did.mentions.map((one) => ({ token: one.token, accountId: one.id })));
       const withPicture = withIt ? { picture: givenOf(withIt) } : {};
@@ -303,16 +341,8 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
           drop(true);
         });
       }
-    } else if (did.button === "take" && about && viewId) {
-      void marksOf(sdk)?.picture?.({ viewId, id: about }).then((picture) => {
-        // The person went on meanwhile.
-        if (cardShown.current !== about) { void notes.calls.discardPicture({ file: picture.file }).catch(() => {}); return; }
-        drop();
-        kept.current = { of: about, picture };
-        setTaken(kept.current);
-        setAnswer((last) => ({ ...last, alert: null }));
-      }, (error) => setAnswer((last) => ({ ...last, alert: notTaken(error) })));
-    } else if (did.button === "untake") drop();
+    } else if (did.button === "take") take();
+    else if (did.button === "untake") drop();
     else if (did.button === "taken" && withIt) setEnlarged({ id: withIt.file, ...withIt });
     else if (did.button === "picture" && opened) {
       setEnlarged((did.entry === opened.id ? opened.picture : opened.replies.find((one) => one.id === did.entry)?.picture) ?? null);
@@ -417,6 +447,8 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
       {enabled && !onPage && shown.room && shown.view && (draft || opened) && (
         <NotePopup key={about} ctx={ctx} note={opened} draft={draft} size={size} height={shown.height} room={shown.room} view={shown.view}
           people={named} me={reader} faces={pictures} canWrite={canWrite} missing={missing.has(about!)} calls={notes.calls} after={notes.reload}
+          own={sized ?? notes.list?.card ?? null} onSize={resize} pin={outside ? pinAt : null} first={written.current?.of === about ? written.current : null}
+          picture={marksOf(sdk)?.place && pinned(about) && !missing.has(about!) ? { taken: withIt, problem: answer.alert, take, drop: () => drop(), sent: () => drop(true), enlarge: () => { if (withIt) setEnlarged({ id: withIt.file, ...withIt }); } } : null}
           onAdded={added} onTyping={(on) => { typing.current = on; }} onClose={close} />
       )}
       {enlarged && <PictureWindow ctx={ctx} calls={notes.calls} picture={enlarged} onClose={() => setEnlarged(null)} />}
