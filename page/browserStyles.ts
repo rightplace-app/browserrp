@@ -178,6 +178,30 @@ const CSS = `
 .comp-note-popup__grip--left { left: 0; }
 .comp-note-popup__grip--both.comp-note-popup__grip--right { cursor: nwse-resize; }
 .comp-note-popup__grip--both.comp-note-popup__grip--left { cursor: nesw-resize; }
+/* The widget with bookmarks, logins and history. */
+.comp-browser-library { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--background); color: var(--foreground); }
+.comp-browser-library__top { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 8px; }
+.comp-browser-library__tabs { max-width: 100%; }
+.comp-browser-library__search { position: relative; display: block; }
+.comp-browser-library__search-icon { position: absolute; top: 50%; left: 8px; color: var(--muted-foreground); transform: translateY(-50%); pointer-events: none; }
+.comp-browser-library__search-input { width: 100%; padding-left: 28px; }
+.comp-browser-library__tools { display: flex; flex: none; align-items: center; gap: 6px; padding: 0 8px 6px; }
+.comp-browser-library__keep { flex: 1; min-width: 0; }
+.comp-browser-library__count { flex: 1; min-width: 0; padding-left: 4px; color: var(--muted-foreground); }
+.comp-browser-library__problem { flex: none; margin: 0 8px 6px; }
+.comp-browser-library__edit { display: flex; flex: none; flex-direction: column; gap: 6px; margin: 0 8px 8px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+.comp-browser-library__edit-buttons { display: flex; justify-content: flex-end; gap: 6px; }
+.comp-browser-library__list { flex: 1; min-height: 0; padding: 0 4px 8px; overflow-y: auto; }
+/* Thousands of rows: those out of sight are not laid out. */
+.comp-browser-library__row { display: flex; align-items: center; min-height: 28px; padding-right: 2px; border-radius: 6px; content-visibility: auto; contain-intrinsic-size: auto 30px; }
+.comp-browser-library__row:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.comp-browser-library__open { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; padding: 4px 4px 4px 6px; border-radius: 6px; text-align: left; }
+.comp-browser-library__tip { flex: 1; min-width: 0; }
+.comp-browser-library__icon { display: flex; flex: none; align-items: center; gap: 2px; color: var(--muted-foreground); }
+.comp-browser-library__text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+:is(.comp-browser-library__name, .comp-browser-library__small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comp-browser-library__small { color: var(--muted-foreground); }
+.comp-browser-library__end { height: 1px; }
 .comp-page-notes__heading { padding: 10px 8px 2px; color: var(--muted-foreground); font-weight: 600; }
 /* Page Notes, the widget in the right panel (180 to 450 px). */
 .comp-page-notes { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--background); color: var(--foreground); }

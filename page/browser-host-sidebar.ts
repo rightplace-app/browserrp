@@ -29,6 +29,8 @@ export interface BuildBrowserSidebarModelInput {
   signingInIds?: ReadonlySet<string>;
   /** The active tab's site has a saved login: the toolbar offers to fill it. */
   loginHere?: boolean;
+  /** The page is a bookmark. Absent where none can be kept. */
+  starred?: boolean;
   /** The bar for the website's width and zoom is open. Absent: there is no website to show in another width. */
   sizeOpen?: boolean;
   /** Each tab's browser view id, for the hover card picture the host draws. */
@@ -52,7 +54,7 @@ function withPictureKey(card: HoverCard, pictureKey: string | null): HoverCard {
 }
 
 export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): SidebarModel | null {
-  const { features, tabs, activeId, active, loadingIds, signingInIds, viewIds = {}, openedIds, loginHere = false, sizeOpen, people, fixedIds } = input;
+  const { features, tabs, activeId, active, loadingIds, signingInIds, viewIds = {}, openedIds, loginHere = false, starred, sizeOpen, people, fixedIds } = input;
   if (!features.includes("fieldLauncher") || !features.includes("itemActions")) return null;
 
   // Back, forward and reload at the left edge; New tab at the right (as sidebar browsers do).
@@ -63,6 +65,7 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
     active.loading
       ? { type: "button", id: "stop", icon: "X", label: "Stop" }
       : { type: "button", id: "reload", icon: "RotateCw", label: "Reload", disabled: active.url === null },
+    ...(starred === undefined ? [] : [{ type: "button" as const, id: "star", icon: "Star", label: starred ? "Remove bookmark" : "Bookmark this page", pressed: starred }]),
     ...(loginHere ? [{ type: "button" as const, id: "fillLogin", icon: "KeyRound", label: "Fill saved login" }] : []),
     features.includes("toolbarSpacer") ? { type: "spacer" } : { type: "separator" },
     ...(sizeOpen === undefined ? [] : [{ type: "button" as const, id: "size", icon: "MonitorSmartphone", label: "Width and zoom", pressed: sizeOpen }]),

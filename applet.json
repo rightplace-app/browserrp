@@ -46,6 +46,13 @@
       "iconName": "WindowPin",
       "global": true,
       "order": 46
+    },
+    {
+      "id": "browser-library",
+      "label": "Browser",
+      "iconName": "BookMarked",
+      "global": true,
+      "order": 47
     }
   ],
   "resourceTypes": [

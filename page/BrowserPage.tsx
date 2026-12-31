@@ -53,6 +53,7 @@ import {
 import { historyOf, agentSdk, HOLD_MS } from "./agentViews.js";
 import { notesOf, tellMentions } from "./notes/api.js";
 import { useToolNotice } from "./notes/useToolNotice.js";
+import { useLibraryPage } from "./library/useLibraryPage.js";
 import { movedAside } from "./notes/popupPlace.js";
 import { useNotesPage, type NotesPageSide } from "./notes/useNotesPage.js";
 import { SizeBar } from "./SizeBar.js";
@@ -948,6 +949,14 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     takeKeyboard: () => activeHandle()?.blur(),
   });
   notesRef.current = notesSide;
+  // What is pressed in the Browser widget opens here: in this tab, or in one of its own.
+  const { starred, star } = useLibraryPage(ctx, {
+    enabled: opening.state === "ready" && tabVisible, url: activeAddress, title: activeTab?.title ?? "",
+    open: (url, newTab) => {
+      if (newTab && (tabsStateRef.current?.tabs.length ?? MAX_TABS) < MAX_TABS) commitTabs((state) => addTab(state, url));
+      else navigateActive(url);
+    },
+  });
   // A tool tab tells RightPlace what it has open, so that it can become a Browser of its own ("Save as resource").
   const isTool = isToolTab(resourceId);
   const [savable, setSavable] = useState(false);
@@ -1019,11 +1028,12 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       viewIds,
       openedIds: mountedSet(tabsState, shown),
       loginHere,
+      ...(starred === undefined ? {} : { starred }),
       ...(activeTab?.url ? { sizeOpen: choice.open } : {}),
       people: new Map(JSON.parse(peopleKey) as [string, TabPerson[]][]),
       fixedIds: onlyLooks ? new Set(common.keys()) : undefined,
     });
-  }, [activeInfo, activeTab, choice.open, common, features, loginHere, onlyLooks, opening.state, peopleKey, shown, tabsState, viewInfo, viewIds]);
+  }, [activeInfo, activeTab, choice.open, common, features, loginHere, onlyLooks, opening.state, peopleKey, shown, starred, tabsState, viewInfo, viewIds]);
 
   useSidebarHost({
     ctx,
@@ -1045,6 +1055,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           else if (action.id === "reload") handle?.reload();
           else if (action.id === "stop") handle?.stop();
           else if (action.id === "newTab") openAddressBox("new");
+          else if (action.id === "star") void star().catch(() => {});
           else if (action.id === "size") { setLent(null); void setChoice({ ...choice, open: !choice.open }); }
           else if (action.id === "fillLogin") {
             const viewId = viewIdsRef.current[current.activeId];
