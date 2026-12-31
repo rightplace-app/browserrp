@@ -17,7 +17,7 @@ mod tests_host;
 
 use rp_applet_guest::{Ctx, MethodError};
 use serde_json::Value;
-use notes::{add_note, delete_note, link_card, list_notes, reply_to_note, resolve_note, tell_mentions};
+use notes::{add_note, delete_note, link_card, list_notes, reply_to_note, resolve_note, size_note_card, tell_mentions};
 use pages::{act_on_tab, capture_tab, finish_hand_off, hand_off_tab, read_tab, read_tabs};
 use pictures::{carry_pictures, discard_picture, get_picture};
 use tabs::{close_tabs, keep_tab, list_tabs, load_tabs, open_tabs, save_tabs};
@@ -41,6 +41,7 @@ rp_applet_guest::methods! {
     replyToNote => reply_to_note,
     resolveNote => resolve_note,
     deleteNote => delete_note,
+    sizeNoteCard => size_note_card,
     tellMentions => tell_mentions,
     getPicture => get_picture,
     discardPicture => discard_picture,

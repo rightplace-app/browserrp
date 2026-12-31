@@ -126,3 +126,17 @@ fn a_link_to_a_note_shows_what_it_says() {
     assert_eq!(card("note:none".into()), Value::Null);
     assert_eq!(card("task:1".into()), Value::Null);
 }
+
+#[test]
+fn the_card_is_as_large_for_everybody_as_somebody_made_it() {
+    let (ctx, _) = host();
+    as_person("ann", "Ann");
+    assert_eq!(listed(&ctx, PAGE)["card"], Value::Null);
+    size_note_card(&ctx, json!({ "resourceId": "b", "width": 420, "height": null })).unwrap();
+    as_person("ben", "Ben");
+    assert_eq!(listed(&ctx, PAGE)["card"], json!({ "width": 420, "height": null }));
+    size_note_card(&ctx, json!({ "resourceId": "b", "width": 420, "height": 300 })).unwrap();
+    assert_eq!(listed(&ctx, "https://desk.example/tables")["card"]["height"], 300);
+    assert!(size_note_card(&ctx, json!({ "resourceId": "b", "width": 9000, "height": null })).is_err());
+    assert_eq!(listed(&ctx, PAGE)["card"]["width"], 420);
+}

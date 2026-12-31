@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { NotePicture, PageNote, TakenPicture } from "../page/notes/api.js";
-import { noteCard, withoutPictures } from "../page/notes/card.js";
+import { noteCard, withoutPictures, withoutSize } from "../page/notes/card.js";
 import { pictureNote } from "../page/notes/NotePicture.js";
 
 const small = "data:image/webp;base64,AAAA";
@@ -39,4 +39,14 @@ it("says how far the original is", () => {
   expect(pictureNote({ state: "waiting", file })).toMatch(/other computer/);
   expect(pictureNote({ state: "failed", file, reason: "Sync is off for this Browser on this computer." })).toMatch(/Sync is off/);
   expect(pictureNote({ state: "here", file })).toBeNull();
+});
+
+it("keeps the hint out of the row of buttons, and gives the size everybody has", () => {
+  const people = [{ accountId: "ann", name: "Ann", me: true }, { accountId: "ben", name: "Ben", me: false }];
+  const card = noteCard({ ...base, people, note: null, size: { width: 420, height: null } });
+  expect(card.lines).toEqual(["Everybody who uses this Browser can read it."]);
+  expect(card.field).not.toHaveProperty("hint");
+  expect(card.size).toEqual({ width: 420, height: null });
+  expect(noteCard({ ...base, note }).size).toEqual({ width: null, height: null });
+  expect(withoutSize(card)).not.toHaveProperty("size");
 });

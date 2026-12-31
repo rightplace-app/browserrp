@@ -37,7 +37,9 @@ export interface PageNote {
   link: string;
 }
 /** `page`: the asked address, as notes name it. `me`: the account of who reads. */
-export interface NoteList { page: string | null; me?: string | null; notes: PageNote[] }
+export interface NoteList { page: string | null; me?: string | null; /** What somebody made the card on the website, for everybody. */ card?: CardSize | null; notes: PageNote[] }
+/** Null: as large as RightPlace makes it. */
+export interface CardSize { width: number | null; height: number | null }
 
 export const NOTES_CHANGED = "@rightplace/browser.updated";
 
@@ -51,6 +53,7 @@ export interface NoteCalls {
   resolveNote(params: { noteId: string; resolved: boolean }): Promise<unknown>;
   /** A note with its replies, or one reply. */
   deleteNote(params: { id: string }): Promise<unknown>;
+  sizeNoteCard(params: CardSize): Promise<unknown>;
   /** The original of a picture. It is fetched when it is not on this computer: ask again. */
   getPicture(params: { id: string }): Promise<OriginalPicture>;
   /** Deletes one that goes with no note. */
@@ -68,7 +71,7 @@ export function notesOf(ctx: AppletCtx, resourceId: string): NoteCalls {
   };
   return {
     resourceId, listNotes: call("listNotes"), addNote: call("addNote"), replyToNote: call("replyToNote"),
-    resolveNote: call("resolveNote"), deleteNote: call("deleteNote"),
+    resolveNote: call("resolveNote"), deleteNote: call("deleteNote"), sizeNoteCard: call("sizeNoteCard"),
     getPicture: call("getPicture"), discardPicture: call("discardPicture"), carryPictures: call("carryPictures"),
   } as unknown as NoteCalls;
 }

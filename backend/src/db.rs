@@ -22,6 +22,9 @@ const TABS_SCHEMA: &str = "\
 CREATE TABLE tabs (id TEXT PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, position INTEGER NOT NULL, \
  by_agent INTEGER NOT NULL, created_at INTEGER NOT NULL);";
 
+/// What everybody sets for all: one row for each thing.
+const COMMON_SCHEMA: &str = "CREATE TABLE common_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);";
+
 /// The mentions the person of this computer was already told of.
 const DEVICE_SCHEMA: &str = "CREATE TABLE told (id TEXT PRIMARY KEY, at INTEGER NOT NULL);";
 
@@ -34,7 +37,7 @@ pub fn now() -> i64 {
 
 /// Makes the tables that are not there yet.
 pub fn open(ctx: Host) -> Result<(), MethodError> {
-    ctx.op("resourceDb.migrate", json!({ "database": NOTES, "migrations": [{ "id": "001", "sql": NOTES_SCHEMA }, { "id": "002", "sql": TABS_SCHEMA }, { "id": "003", "sql": pictures::NOTES_SCHEMA }] }))?;
+    ctx.op("resourceDb.migrate", json!({ "database": NOTES, "migrations": [{ "id": "001", "sql": NOTES_SCHEMA }, { "id": "002", "sql": TABS_SCHEMA }, { "id": "003", "sql": pictures::NOTES_SCHEMA }, { "id": "004", "sql": COMMON_SCHEMA }] }))?;
     ctx.op("resourceDb.migrate", json!({ "database": DEVICE, "migrations": [{ "id": "001", "sql": DEVICE_SCHEMA }, { "id": "002", "sql": pictures::DEVICE_SCHEMA }] }))?;
     Ok(())
 }

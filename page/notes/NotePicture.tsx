@@ -60,6 +60,12 @@ export function PictureTile({ picture, onOpen }: { picture: NotePicture; onOpen(
   );
 }
 
+/** The picture of a note in the list, small: a press on the note opens it. */
+export function PictureThumb({ picture }: { picture: NotePicture }): ReactElement {
+  const small = smallOf(picture);
+  return small ? <img className="comp-page-notes__thumb" src={small} alt="Screenshot" draggable={false} /> : <span className="comp-page-notes__small">Screenshot</span>;
+}
+
 /** The small one at the size of the original at once, then the original in its place. */
 export function PictureWindow({ ctx, calls, picture, onClose }: { ctx: AppletCtx; calls: NoteCalls; picture: NotePicture; onClose(): void }): ReactElement {
   const { url, note } = useOriginal(ctx, calls, picture);

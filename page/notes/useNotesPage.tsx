@@ -5,8 +5,8 @@ import { hostOf } from "../address.js";
 import { usePeople, useSmallPictures } from "../people.js";
 import { near, noteView, type PageSize } from "../size.js";
 import { iconsOf, siteOf, type FoundVisit } from "../tabs.js";
-import { givenOf, type NoteAnchor, type NotePicture, type PageNote, type TakenPicture } from "./api.js";
-import { lookOf, noteCard, withoutPictures, type Card, type CardAct } from "./card.js";
+import { givenOf, type CardSize, type NoteAnchor, type NotePicture, type PageNote, type TakenPicture } from "./api.js";
+import { lookOf, noteCard, withoutPictures, withoutSize, type Card, type CardAct } from "./card.js";
 import { DeleteQuestion } from "./DeleteQuestion.js";
 import { NOTES_TOPIC, picture, readFromWidget, type FromPage, type Pin } from "./link.js";
 import { PictureWindow } from "./NotePicture.js";
@@ -113,6 +113,8 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   /** The screenshot that goes with the text being written, and the note it is for. */
   const [taken, setTaken] = useState<{ of: string; picture: TakenPicture } | null>(null);
   const [enlarged, setEnlarged] = useState<NotePicture | null>(null);
+  /** The size the card was dragged to here, until it is read back. */
+  const [sized, setSized] = useState<CardSize | null>(null);
   const kept = useRef(taken);
   kept.current = taken;
   const typing = useRef(false);
@@ -206,11 +208,11 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
   const pictures = new Map(faces.map((one) => [one.who, one.picture]));
   const onPage = enabled && !!marksOf(sdk)?.card && pinned(about) && !missing.has(about!) && refused !== about && (draft !== null || opened !== null);
   const cardKey = onPage
-    ? JSON.stringify([about, noteCard({ note: opened, draft, people: named, me: reader, faces: pictures, canWrite, canPicture: !!marksOf(sdk)?.picture, taken: withIt, alert: answer.alert, answered: answer.n, look })])
+    ? JSON.stringify([about, noteCard({ note: opened, draft, people: named, me: reader, faces: pictures, canWrite, canPicture: !!marksOf(sdk)?.picture, taken: withIt, alert: answer.alert, answered: answer.n, size: sized ?? notes.list?.card, look })])
     : null;
   const cardShown = useRef<string | null>(null);
-  /** The app is older than its Core UI: its card knows no pictures. */
-  const plain = useRef(false);
+  /** The app is older than this page: its card knows no size, or no pictures either. The first form it takes is given from then on. */
+  const form = useRef(0);
   useEffect(() => {
     const marks = marksOf(sdk);
     if (!marks?.card || !viewId || loading) return;
@@ -223,8 +225,14 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
     const [id, card] = JSON.parse(cardKey) as [string, Card];
     cardShown.current = id;
     // Its number has to be there first.
-    const give = () => marks.card!({ viewId, id, card: plain.current ? withoutPictures(card) : card })
-      .catch((error) => (plain.current ? Promise.reject(error) : marks.card!({ viewId, id, card: withoutPictures(card) }).then(() => { plain.current = true; })));
+    const give = async () => {
+      const forms = [card, withoutSize(card), withoutPictures(withoutSize(card))];
+      for (let at = form.current; ; at += 1) {
+        try { await marks.card!({ viewId, id, card: forms[at] }); form.current = at; return; } catch (error) {
+          if (at === forms.length - 1 || cardShown.current !== id) throw error;
+        }
+      }
+    };
     void drawn.current.then(give).catch(() => {
       // The app is older than its Core UI: the small window has the note, and the keyboard.
       if (cardShown.current !== id) return;
@@ -273,6 +281,11 @@ export function useNotesPage(ctx: AppletCtx, sdk: BrowserViewSdkLike | undefined
       void ctx.sdk.openExternal?.(did.href).catch(() => {
         if (parseResourceLink(did.href)) setAnswer((last) => ({ ...last, alert: "Open this link in Page Notes, in the right panel." }));
       });
+    }
+    else if (did.action === "size") {
+      const size = { width: did.width, height: did.height };
+      setSized(size);
+      if (canWrite) void notes.calls.sizeNoteCard(size).then(notes.reload).then(() => setSized((last) => (last === size ? null : last)), () => {});
     }
     else if (did.action === "send") {
       const body = stored(did.text, did.mentions.map((one) => ({ token: one.token, accountId: one.id })));

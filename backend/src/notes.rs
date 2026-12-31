@@ -106,6 +106,30 @@ fn place_of(anchor: Option<String>, view: Option<Value>) -> Option<String> {
     Some(place.to_string())
 }
 
+/// How large the card of a note is, for everybody who uses this Browser. A side is null where nobody changed it.
+const CARD: &str = "note_card";
+
+fn card_size(value: &Value) -> Result<Value, MethodError> {
+    let side = |key: &str, most: i64| match &value[key] {
+        Value::Null => Ok(Value::Null),
+        side => side.as_i64().filter(|side| (100..=most).contains(side)).map(|side| json!(side))
+            .ok_or_else(|| MethodError::invalid("a card is 100 to 2000 wide and 100 to 2000 high, or null for as it comes")),
+    };
+    Ok(json!({ "width": side("width", 2_000)?, "height": side("height", 2_000)? }))
+}
+
+pub fn size_note_card(ctx: Host, params: Value) -> MethodResult {
+    let resource = resource_id(&params)?;
+    let size = card_size(&params)?;
+    db::open(ctx)?;
+    batch(ctx, NOTES, &[(
+        "INSERT INTO common_settings (name, value) VALUES (?1, ?2) ON CONFLICT(name) DO UPDATE SET value = excluded.value",
+        json!([CARD, size.to_string()]),
+    )])?;
+    changed(ctx, resource);
+    Ok(size)
+}
+
 fn stored_json(row: &Value, key: &str) -> Value {
     row[key].as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or(Value::Null)
 }
@@ -197,9 +221,12 @@ pub fn list_notes(ctx: Host, params: Value) -> MethodResult {
             "replies": own, "link": link(resource, row["id"].as_str().unwrap_or_default()),
         })
     };
+    // Somebody else may have written it.
+    let card = query(ctx, NOTES, "SELECT value FROM common_settings WHERE name = ?1", json!([CARD]))?;
+    let card = card.first().and_then(|row| card_size(&stored_json(row, "value")).ok());
     // Whose notes are the reader's own: a widget is not told who is at this computer.
     let me = caller().and_then(|who| who.account_id);
-    Ok(json!({ "page": page, "me": me, "notes": rows.iter().map(note).collect::<Vec<_>>() }))
+    Ok(json!({ "page": page, "me": me, "card": card, "notes": rows.iter().map(note).collect::<Vec<_>>() }))
 }
 
 pub fn add_note(ctx: Host, params: Value) -> MethodResult {

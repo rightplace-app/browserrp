@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "portable",
   "id": "@rightplace/browser",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.20",
@@ -1687,6 +1687,16 @@
               "null"
             ],
             "description": "The account of who asks."
+          },
+          "card": {
+            "type": ["object", "null"],
+            "description": "How large the card of a note is on a website, for everybody.",
+            "properties": {
+              "width": { "type": ["integer", "null"] },
+              "height": { "type": ["integer", "null"] }
+            },
+            "required": ["width", "height"],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2228,6 +2238,61 @@
       ]
     },
     {
+      "name": "@rightplace/browser.sizeNoteCard",
+      "category": "notes",
+      "permission": "browser:notes:write",
+      "defaultEnabled": true,
+      "description": "Run by the page: how large the card of a note is on a website, for everybody who uses this Browser. Null for a side: as large as RightPlace makes it.",
+      "handler": "backend",
+      "runIn": "backend",
+      "scope": "resource",
+      "timeoutMs": 30000,
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The Browser (a Resource of type rightplace.browser.page)."
+          },
+          "width": {
+            "type": ["integer", "null"],
+            "minimum": 100,
+            "maximum": 2000
+          },
+          "height": {
+            "type": ["integer", "null"],
+            "minimum": 100,
+            "maximum": 2000
+          }
+        },
+        "required": [
+          "resourceId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": ["integer", "null"]
+          },
+          "height": {
+            "type": ["integer", "null"]
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
       "name": "@rightplace/browser.discardPicture",
       "category": "notes",
       "permission": "browser:notes:write",
@@ -2533,7 +2598,8 @@
             "note_replies",
             "tabs",
             "note_pictures",
-            "stored_files"
+            "stored_files",
+            "common_settings"
           ],
           "exclude": [],
           "policies": {
@@ -2554,6 +2620,10 @@
               "merge": "field-lww-preserve-loser"
             },
             "stored_files": {
+              "identity": "natural-key",
+              "merge": "field-lww-preserve-loser"
+            },
+            "common_settings": {
               "identity": "natural-key",
               "merge": "field-lww-preserve-loser"
             }

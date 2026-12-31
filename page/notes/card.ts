@@ -1,6 +1,6 @@
 // A note as the card that RightPlace draws on the website, right over the note's number (`browserView.marks.card`).
 import { sizeLabel } from "../size.js";
-import { aboutOf, type NotePicture, type PageNote, type TakenPicture } from "./api.js";
+import { aboutOf, type CardSize, type NotePicture, type PageNote, type TakenPicture } from "./api.js";
 import type { NotePerson } from "./link.js";
 import type { Draft } from "./NotePopup.js";
 import { pieces } from "./noteText.js";
@@ -20,6 +20,8 @@ export interface Card {
   images?: Image[];
   field?: { tools?: Button[]; placeholder: string; action: string; hint?: string; people?: { id: string; name: string }[]; answered?: number };
   focus?: boolean;
+  /** Given, the person can drag the card to another size. */
+  size?: CardSize;
   look: Look;
 }
 /** What the person did in it. */
@@ -27,6 +29,7 @@ export type CardAct =
   | { action: "close" }
   | { action: "button"; button: string; entry?: string }
   | { action: "link"; href: string }
+  | ({ action: "size" } & CardSize)
   | { action: "send"; n: number; text: string; mentions: { token: string; id: string }[] };
 
 interface Look { back: string; text: string; quiet: string; line: string; accent: string }
@@ -66,11 +69,15 @@ export interface CardInput {
   alert: string | null;
   /** The sent text this card answers. */
   answered: number;
+  size?: CardSize | null;
   look: Look;
 }
 
 const pictured = (picture: NotePicture | null | undefined): { images?: Image[] } =>
   (picture?.preview ? { images: [{ id: "picture", src: picture.preview, label: "Open the screenshot" }] } : {});
+
+/** The same card for a RightPlace that cannot change its size. */
+export const withoutSize = ({ size: _, ...card }: Card): Card => card;
 
 /** The same card for a RightPlace that knows no pictures: it refuses a card with something it does not know. */
 export const withoutPictures = ({ images: _, ...card }: Card): Card => ({
@@ -79,16 +86,18 @@ export const withoutPictures = ({ images: _, ...card }: Card): Card => ({
   ...(card.entries ? { entries: card.entries.map(({ images: __, ...entry }) => entry) } : {}),
 });
 
-export function noteCard({ note, draft, people, me, faces, canWrite, canPicture, taken, alert, answered, look }: CardInput): Card {
+export function noteCard({ note, draft, people, me, faces, canWrite, canPicture, taken, alert, answered, size, look }: CardInput): Card {
   const tools: Button[] = taken ? [{ id: "untake", icon: "trash", label: "Remove screenshot" }] : [{ id: "take", icon: "camera", label: "Take screenshot" }];
-  const field = (placeholder: string, action: string, hint?: string) => ({
-    ...(canPicture ? { tools } : {}), placeholder, action, ...(hint ? { hint } : {}), people: people.filter((one) => !one.me).map((one) => ({ id: one.accountId, name: one.name })), answered,
+  const field = (placeholder: string, action: string) => ({
+    ...(canPicture ? { tools } : {}), placeholder, action, people: people.filter((one) => !one.me).map((one) => ({ id: one.accountId, name: one.name })), answered,
   });
-  const common = { ...(alert ? { alert } : {}), ...(taken ? { images: [{ id: "taken", src: taken.preview, label: "Open the screenshot" }] } : {}), look };
+  const common = { ...(alert ? { alert } : {}), ...(taken ? { images: [{ id: "taken", src: taken.preview, label: "Open the screenshot" }] } : {}), size: { width: size?.width ?? null, height: size?.height ?? null }, look };
   if (!note) {
     return {
       ...common, title: "New note", quote: aboutOf(draft?.anchor) || "The part you chose", focus: true,
-      field: field("Write a note. @ names somebody.", "Add note", people.length > 1 ? "Everybody who uses this Browser can read it." : undefined),
+      // Not the field's hint: beside two buttons it has no room.
+      ...(people.length > 1 ? { lines: ["Everybody who uses this Browser can read it."] } : {}),
+      field: field("Write a note. @ names somebody.", "Add note"),
     };
   }
   const resolved = note.resolvedAt !== null;

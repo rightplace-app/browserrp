@@ -11,6 +11,7 @@ import type { NoteAuthor, PageNote } from "./api.js";
 import { EVERY_FORM, handedNote, NOTE_OFFERS } from "./handed.js";
 import { NOTES_TOPIC, readFromPage, type FromWidget, type Here } from "./link.js";
 import { isForNote, noteMenu, registeredActions, registeredOf, type DataAction } from "./noteMenu.js";
+import { PictureThumb } from "./NotePicture.js";
 import { NoteField } from "./NoteField.js";
 import { Tool } from "./Tool.js";
 import { preview, sentReply } from "./noteText.js";
@@ -274,7 +275,7 @@ function BrowserNotes({ ctx, link, here }: { ctx: AppletCtx; link: Link; here: H
   const elsewhere = listed?.filter((one) => !standsHere(one)) ?? [];
   const row = (one: PageNote) => (
     <Row key={one.id} ctx={ctx} note={one} resourceId={here.resourceId} name={nameOf(one.author, here.people, me)} face={face(one.author, 28)} onOpen={() => show(one)} onMenu={menuAt(one)} dots={dots(one)}
-      more={[scope === "all" && (one.title || hostOf(one.page)), one.view && sizeLabel(one.view), one.replies.length > 0 && `${one.replies.length} ${one.replies.length === 1 ? "reply" : "replies"}`, one.picture && "Screenshot",
+      more={[scope === "all" && (one.title || hostOf(one.page)), one.view && sizeLabel(one.view), one.replies.length > 0 && `${one.replies.length} ${one.replies.length === 1 ? "reply" : "replies"}`,
         scope === "page" && missing.has(one.id) && "Not on the page any more"].filter(Boolean).join(" · ")} />
   );
   return (
@@ -346,6 +347,7 @@ function Row({ ctx, note, resourceId, name, face, more, onOpen, onMenu, dots }: 
           <span className="comp-page-notes__row-head"><b>{name}</b><Time at={note.createdAt} /><span className="comp-page-notes__pin" aria-label={`Note ${note.number}`}>{note.number}</span></span>
           <span className="comp-page-notes__row-body">{preview(note.body)}</span>
           {more && <span className="comp-page-notes__small">{more}</span>}
+          {note.picture && <PictureThumb picture={note.picture} />}
         </span>
       </button>
       {dots}
