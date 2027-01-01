@@ -37,6 +37,8 @@ export interface BuildBrowserSidebarModelInput {
   viewIds?: Readonly<Record<string, string>>;
   /** Tabs whose website this page has opened. The others are drawn dimmed until opened. */
   openedIds?: ReadonlySet<string>;
+  /** The app's own Back and Forward go through the website (`ctx.sdk.history`). */
+  appHistory?: boolean;
   /** The other people who are at each tab's website now. */
   people?: ReadonlyMap<string, TabPerson[]>;
   /** Tabs this person cannot close or move: they may only look at what everybody has. */
@@ -57,11 +59,14 @@ export function buildBrowserSidebarModel(input: BuildBrowserSidebarModelInput): 
   const { features, tabs, activeId, active, loadingIds, signingInIds, viewIds = {}, openedIds, loginHere = false, starred, sizeOpen, people, fixedIds } = input;
   if (!features.includes("fieldLauncher") || !features.includes("itemActions")) return null;
 
-  // Back, forward and reload at the left edge; New tab at the right (as sidebar browsers do).
+  // Reload at the left edge; New tab at the right (as sidebar browsers do). Back and Forward are the app's own, in its
+  // header (owner, 2027-01-01); an older RightPlace, whose header does not go through websites, has them here.
   // A host without spacers keeps them in one group with a separator.
   const toolbarItems: SidebarToolbarItem[] = [
-    { type: "button", id: "back", icon: "ChevronLeft", label: "Back", disabled: !active.canGoBack },
-    { type: "button", id: "forward", icon: "ChevronRight", label: "Forward", disabled: !active.canGoForward },
+    ...(input.appHistory ? [] : [
+      { type: "button" as const, id: "back", icon: "ChevronLeft", label: "Back", disabled: !active.canGoBack },
+      { type: "button" as const, id: "forward", icon: "ChevronRight", label: "Forward", disabled: !active.canGoForward },
+    ]),
     active.loading
       ? { type: "button", id: "stop", icon: "X", label: "Stop" }
       : { type: "button", id: "reload", icon: "RotateCw", label: "Reload", disabled: active.url === null },

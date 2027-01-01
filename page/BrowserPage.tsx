@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useHistoryStep } from "./history-step";
 import { AppWindow, Bot, Copy, ExternalLink, Hand, KeyRound, Plus, RotateCw, Users, X } from "lucide-react";
 import { Button, useToast, type BrowserViewEventLike } from "@rightplace/ui";
 import {
@@ -139,6 +140,8 @@ async function forgetOldHistory(ctx: AppletCtx, resourceId: string): Promise<voi
 export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
   const resourceId = ctx.resourceId ?? "";
   const sdk = ctx.sdk.browserView;
+  /** The header's Back and Forward take this page; absent on an older RightPlace. */
+  const history = ctx.sdk.history;
   const tabsStateRef = useRef<BrowserTabsState | null>(null);
   const handlesRef = useRef(new Map<string, TabHandle>());
   const startRef = useRef<string | null>(null);
@@ -645,8 +648,9 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
           void print({ viewId }).catch(() => {});
           break;
         }
-        case "back": handle?.back(); break;
-        case "forward": handle?.forward(); break;
+        // RightPlace's own Back and Forward, which go through this website first.
+        case "back": if (history) return false; handle?.back(); break;
+        case "forward": if (history) return false; handle?.forward(); break;
         case "stop": handle?.stop(); break;
         case "history": void historyOf(sdk)?.({ view: "history" }).catch(() => {}); break;
         case "zoom": zoomBy.current(command.by); break;
@@ -671,7 +675,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       }
       return true;
     },
-    [closeFind, commitTabs, openAddressBox, sdk, selectTabId],
+    [closeFind, commitTabs, history, openAddressBox, sdk, selectTabId],
   );
 
   const notesRef = useRef<NotesPageSide | null>(null);
@@ -911,6 +915,16 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       current = false;
     };
   }, [sdk, activeViewId, activeAddress, activeLoading]);
+  // The app's Back and Forward: the shown website's own pages first, then the tabs that were shown before.
+  useEffect(() => {
+    if (!history || !activeViewId) return;
+    history.follow({ viewId: activeViewId });
+    return () => history.follow(null);
+  }, [history, activeViewId]);
+  useHistoryStep(ctx, "tab", tabsState?.activeId, (id) => {
+    if (!tabsStateRef.current?.tabs.some((tab) => tab.id === id)) return "gone";
+    selectTabId(id);
+  });
   const viewIdsRef = useRef(viewIds);
   viewIdsRef.current = viewIds;
   const activeViewIdRef = useRef(activeViewId);
@@ -1046,6 +1060,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
         canGoBack: activeInfo.canGoBack,
         canGoForward: activeInfo.canGoForward,
       },
+      appHistory: history !== undefined,
       loadingIds,
       signingInIds,
       viewIds,
@@ -1056,7 +1071,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       people: new Map(JSON.parse(peopleKey) as [string, TabPerson[]][]),
       fixedIds: onlyLooks ? new Set(common.keys()) : undefined,
     });
-  }, [activeInfo, activeTab, choice.open, common, features, loginHere, onlyLooks, opening.state, peopleKey, shown, starred, tabsState, viewInfo, viewIds]);
+  }, [activeInfo, activeTab, choice.open, common, features, history, loginHere, onlyLooks, opening.state, peopleKey, shown, starred, tabsState, viewInfo, viewIds]);
 
   useSidebarHost({
     ctx,

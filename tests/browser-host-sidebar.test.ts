@@ -35,6 +35,12 @@ function build(overrides: Partial<Parameters<typeof buildBrowserSidebarModel>[0]
 }
 
 describe("buildBrowserSidebarModel", () => {
+  it("leaves Back and Forward to the app's header where that goes through websites", () => {
+    const ids = (appHistory?: boolean) => build({ appHistory })!.toolbar!.items!.flatMap((item) => ("id" in item ? [item.id] : []));
+    expect(ids().slice(0, 3)).toEqual(["back", "forward", "reload"]);
+    expect(ids(true)[0]).toBe("reload");
+  });
+
   it("shows who is at a tab, where RightPlace can draw it, and leaves out what somebody who only looks cannot do", () => {
     const people = new Map([["c", [{ id: "ben", name: "Ben", picture: null }]]]);
     const tabs = (model: ReturnType<typeof build>) => {
