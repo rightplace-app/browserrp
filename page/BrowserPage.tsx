@@ -832,6 +832,9 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
     });
   }, [ctx, openAddressBox]);
 
+  // On macOS the app's Edit > Find takes Cmd+F before this page or the website hears of it, and tells it here.
+  useEffect(() => ctx.sdk.commands?.on?.("find", () => { handleKey({ key: "f", shift: false, alt: false }); }), [ctx, handleKey]);
+
   const hasOnlyEmptyTab =
     tabsState !== null && tabsState.tabs.length === 1 && tabsState.tabs[0].url === null;
   const claimCloseTab = opening.state === "ready" && tabsState !== null && !hasOnlyEmptyTab;
