@@ -619,11 +619,7 @@ export default function BrowserPage({ ctx }: { ctx: AppletCtx }) {
       switch (command.do) {
         case "address": openAddressBox("current"); break;
         case "reload": handle?.reload(); break;
-        case "reload-fresh": {
-          const viewId = viewIdsRef.current[current.activeId];
-          if (viewId) void sdk?.reload({ viewId, fresh: true } as { viewId: string }).catch(() => {});
-          break;
-        }
+        case "reload-fresh": handle?.reload(true); break;
         case "find": {
           if (!canFind(sdk) || !viewIdsRef.current[current.activeId]) return false;
           // The keyboard may be in the site: bring it back to this page first.

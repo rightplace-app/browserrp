@@ -15,7 +15,8 @@ export interface TabHandle {
   navigate(url: string): void;
   back(): void;
   forward(): void;
-  reload(): void;
+  /** `fresh`: nothing of it from the cache. */
+  reload(fresh?: boolean): void;
   stop(): void;
   focus(): void;
   blur(): void;
@@ -97,6 +98,12 @@ export default function TabView({ tab, visible, sdk, laid, onTabEvent, register,
     browserRef.current?.navigate(target);
   }, []);
 
+  // After a failed load the view has no page of its own to load again: the address that failed is opened.
+  const failureRef = useRef(failure);
+  failureRef.current = failure;
+  const openViewRef = useRef(viewId);
+  openViewRef.current = viewId;
+
   const handle = useMemo<TabHandle>(
     () => ({
       navigate: (target) => {
@@ -106,9 +113,12 @@ export default function TabView({ tab, visible, sdk, laid, onTabEvent, register,
       },
       back: () => browserRef.current?.back(),
       forward: () => browserRef.current?.forward(),
-      reload: () => {
+      reload: (fresh) => {
+        const failed = failureRef.current?.url;
         setFailure(null);
-        browserRef.current?.reload();
+        if (failed && isWebAddress(failed)) browserRef.current?.navigate(failed);
+        else if (fresh && openViewRef.current) void sdk.reload({ viewId: openViewRef.current, fresh: true } as { viewId: string }).catch(() => {});
+        else browserRef.current?.reload();
       },
       stop: () => browserRef.current?.stop(),
       focus: () => {
@@ -120,7 +130,7 @@ export default function TabView({ tab, visible, sdk, laid, onTabEvent, register,
         browserRef.current?.blur();
       },
     }),
-    [],
+    [sdk],
   );
 
   useEffect(() => {
