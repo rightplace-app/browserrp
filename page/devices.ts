@@ -1,6 +1,6 @@
 // What "Desktop", "Tablet" and "Mobile" offer: the screen of a device in CSS pixels, held upright (a desktop: as it stands).
 // Looked up on 2026-12-30: yesviz.com, madegooddesigns.com, screensizechecker.com and Apple's own pages; where a new model has
-// no published value, its pixels divided by its scale.
+// no published value, its pixels divided by its scale (Galaxy Tab S11: GSMArena's pixels, 2027-01-02, by an assumed scale of 2).
 import type { PageSize } from "./size.js";
 
 export type DeviceKind = "desktop" | "tablet" | "mobile";
@@ -19,8 +19,10 @@ export const DEVICES: Readonly<Record<DeviceKind, readonly Device[]>> = {
   ],
   tablet: [
     { name: "iPad mini", width: 744, height: 1133 },
+    { name: "Galaxy Tab S11", width: 800, height: 1280 },
     { name: "iPad, iPad Air 11″", width: 820, height: 1180 },
     { name: "iPad Pro 11″", width: 834, height: 1210 },
+    { name: "Galaxy Tab S11 Ultra", width: 924, height: 1480 },
     { name: "Galaxy Z Fold7, open", width: 984, height: 1092 },
     { name: "iPad Air 13″", width: 1024, height: 1366 },
     { name: "iPad Pro 13″", width: 1032, height: 1376 },
